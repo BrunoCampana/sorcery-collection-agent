@@ -200,3 +200,20 @@ class WorkflowTests(unittest.TestCase):
                 self.command("plan", offer=self.offer, sealed=True)
             self.assertFalse(self.pending.exists())
         self.assertEqual(s.counts(self.inventory, self.cards), {})
+
+    def test_curiosa(self):
+        self.offer.write_text("\ufeff" + ",".join(s.CURIOSA) + "\n"
+                              "B,b,3,Beta,,Booster,Standard,\n"
+                              "b,b,2,Gothic,,PreconstructedDeck,Standard,\n"
+                              "A,a,4,Beta,,Booster,Foil,\n"
+                              "A,a,1,Promo,,DraftKit,Standard,\n"
+                              "Foot Soldier,t,2,Beta,,Booster,Standard,\n")
+        preview = self.command("import", source=self.offer, columns=None,
+                               include=[], curiosa=True)
+        self.assertEqual(preview["source_copies"], 12)
+        self.assertEqual(preview["ignored_tokens"], 2)
+        self.assertEqual(preview["added"], {"B": 5})
+        self.assertEqual(len(preview["excluded"]), 2)
+        self.assertFalse(self.inventory.exists())
+        self.command("confirm-import")
+        self.assertEqual(s.counts(self.inventory, self.cards), {"B": 5})

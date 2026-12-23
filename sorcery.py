@@ -16,7 +16,9 @@ from urllib.request import urlopen
 DATA = Path("data")
 SETS = ["Beta", "Arthurian Legends", "Dragonlord", "Gothic", "Frost Mage Vs. Lavamancer"]
 TARGET = {"Unique": 1, "Elite": 2, "Exceptional": 4, "Ordinary": 5, "Avatar": 1}
-TOKENS = {"lance", "skeleton", "footsoldier"}
+TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier"}
+CURIOSA = ["Card Name", "Card Slug", "Quantity", "Set Name", "Printed At",
+           "Product", "Finish", "Notes"]
 HEADER = ["card_name", "quantity"]
 
 
@@ -79,13 +81,15 @@ def sync(cache):
     print(f"Cached {len(cards)} names")
 
 
-def scan(path, cards, columns=HEADER, filters=()):
+def scan(path, cards, columns=HEADER, filters=(), *, curiosa=False, skipped=None):
     names = {key(n): n for n in cards}
     totals = Counter()
     excluded, unmatched = [], []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream, strict=True)
         fields = rows.fieldnames or []
+        if curiosa and fields != CURIOSA:
+            raise ValueError("Unexpected Curiosa headers. Review the export format.")
         required = set(columns) | {field for field, value in filters}
         if (len(set(fields)) != len(fields) or not required.issubset(fields)
                 or columns[0] == columns[1] or (columns is HEADER and fields != HEADER)):
@@ -94,13 +98,19 @@ def scan(path, cards, columns=HEADER, filters=()):
             if None in row or None in row.values():
                 raise ValueError(f"Malformed row {rows.line_num}")
             raw = row[columns[0]].strip()
-            if key(raw) in TOKENS:
+            if key(raw) in TOKENS and skipped is None:
                 continue
             count = row[columns[1]].strip()
             if not count.isdecimal() or int(count) < 1:
                 raise ValueError(f"Invalid quantity on row {rows.line_num}")
             item = dict(row=rows.line_num, name=raw, quantity=int(count))
-            if any(key(row[f]) != key(v) for f, v in filters):
+            if key(raw) in TOKENS:
+                skipped["tokens"] += int(count)
+            elif curiosa and key(row["Finish"]) != "standard":
+                excluded.append(dict(item, reason="Finish", value=row["Finish"]))
+            elif curiosa and key(row["Set Name"]) not in {key(s) for s in SETS}:
+                excluded.append(dict(item, reason="Set Name", value=row["Set Name"]))
+            elif any(key(row[f]) != key(v) for f, v in filters):
                 excluded.append(item)
             elif key(raw) not in names:
                 guesses = difflib.get_close_matches(key(raw), names)
@@ -292,13 +302,21 @@ def preview_import(args, cards, inventory, pending):
         if not sep:
             raise ValueError("Expected FIELD=VALUE")
         filters.append((field, value))
-    columns = args.columns or HEADER
+    curiosa = getattr(args, "curiosa", False)
+    if curiosa and args.columns:
+        raise ValueError("Curiosa uses fixed name and quantity columns")
+    columns = ["Card Name", "Quantity"] if curiosa else args.columns or HEADER
     before = digest(inventory)
     old = counts(inventory, cards) if before else Counter()
-    totals, excluded, unmatched = scan(args.source, cards, columns, filters)
+    skipped = Counter()
+    totals, excluded, unmatched = scan(args.source, cards, columns, filters,
+                                      curiosa=curiosa, skipped=skipped)
     result = dict(previous=old.total(), accepted=totals.total(), names=len(totals),
                   excluded=excluded, unmatched=unmatched, added=dict(totals-old),
                   removed=dict(old-totals), ready=bool(totals and not unmatched))
+    result["ignored_tokens"] = skipped["tokens"]
+    result["source_copies"] = (totals.total() + skipped.total()
+                               + sum(r["quantity"] for r in excluded + unmatched))
     if result["ready"]:
         save(pending, dict(mode="import", before=before, totals=totals, preview=result))
     return result
@@ -363,6 +381,7 @@ def main():
     commands.add_parser("init").add_argument("--empty", required=True, action="store_true")
     importer = commands.add_parser("import")
     importer.add_argument("source", type=Path)
+    importer.add_argument("--curiosa", action="store_true")
     importer.add_argument("--columns", nargs=2, metavar=("NAME", "COUNT"))
     importer.add_argument("--include", action="append", default=[], metavar="FIELD=VALUE")
     batch = commands.add_parser("plan")

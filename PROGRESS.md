@@ -15,8 +15,9 @@
   Offline tests cover policy and failure paths. A disposable desktop CLI run
   imported five names, read Fireball at one, previewed and added two, then
   checked three copies and one current inventory across separate processes.
-- Still needed: inspect an actual Curiosa export before defining a native
-  preset. Validate recognition with real photos. Video remains untested.
+- Validated the native Curiosa CSV preview against a real export and checked
+  per-name totals independently. Regression tests use synthetic data only.
+- Still needed: validate recognition with real photos. Video remains untested.
 
 ## Mobile experiment (not run)
 

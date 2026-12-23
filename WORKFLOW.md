@@ -16,8 +16,14 @@ Choose `init --empty` only to start from scratch. Otherwise use
 `import data/start.csv` with UTF-8 card_name,quantity (BOM optional).
 Quote names containing commas. Positive counts for repeated names add up.
 
+For a Curiosa snapshot use `import data/export.csv --curiosa`. The preset
+checks the eight export headers, reads Card Name and Quantity, combines
+reprints, and accepts Standard finish from eligible sets. Review excluded
+finish and set values, ignored token totals and unresolved names against
+source_copies. Preserve the original export. Confirm only after approval.
+
 For other snapshots inspect headers, quantity semantics, variants and finish
-values first. A synthetic example, not a verified Curiosa schema, is
+values first. A synthetic example is
 `import data/export.csv --columns Name Count --include Finish=Regular`.
 Repeat --include for additional exact case-insensitive conditions. All
 included rows must represent eligible regular cards. Without filters the
