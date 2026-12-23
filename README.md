@@ -1,18 +1,12 @@
 # Sorcery Collection Agent
 
-Plan purchases, sort booster pulls and find missing Sorcery cards by name.
-Requires Python 3.10+ and no third-party packages.
+Plan Sorcery purchases, sort regular booster pulls and find collection gaps.
+Runs locally on Ubuntu with Python 3.10+ and the standard library.
 
-Run from the repository root with a fresh inventory.
+Start with `python3 sorcery.py sync`. Then preview a snapshot with
+`python3 sorcery.py import data/start.csv` or explicitly start from scratch
+with `python3 sorcery.py init --empty`. Keep all personal files in `data/`.
 
-```sh
-python3 sorcery.py sync
-[ -e data/collection.csv ] || printf 'card_name,quantity\n' > data/collection.csv
-[ -e data/offer.csv ] || printf 'card_name,quantity\nAvalon,1\nFireball,4\n' > data/offer.csv
-python3 sorcery.py plan data/offer.csv
-python3 sorcery.py apply --exclude Avalon
-python3 sorcery.py missing --set Beta --rarity Unique
-```
-
-Each plan replaces the pending one. Apply only after checking the purchase.
-Keep private CSVs in `data/`. See [workflow notes](WORKFLOW.md) for pricing and scope.
+See [workflow](WORKFLOW.md) for confirmation, pricing and recovery, and
+[progress](PROGRESS.md) for validation and limitations. Test offline with
+`python3 -m unittest`.
