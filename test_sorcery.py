@@ -217,3 +217,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(self.inventory.exists())
         self.command("confirm-import")
         self.assertEqual(s.counts(self.inventory, self.cards), {"B": 5})
+
+    def test_all_official_tokens(self):
+        from unittest.mock import patch
+        records = [dict(name=f"Card {i}", engine=dict(type="Minion", rarity="Ordinary"),
+                        printings=[{"set": {"name": edition}}])
+                   for i, edition in enumerate(s.SETS)]
+        records.append(dict(records[0], name="Future Token",
+                            engine=dict(category="Token", type="Minion", rarity="Elite")))
+        with patch.object(s, "TOKENS", s.TOKENS.copy()):
+            (self.root / "catalog.json").unlink()
+            s.refresh_catalog(self.root / "catalog.json", records)
+            self.command("init")
+            self.offer.write_text("card_name,quantity\nFuture Token,2\nFrog,3\n"
+                                  "Bruin,1\nTawny,1\nFoot Soldier,5\nCard 0,1\n")
+            rows = self.command("plan", offer=self.offer, sealed=True)["rows"]
+            self.assertEqual([r["name"] for r in rows], ["Card 0"])
+            self.command("apply", exclude=[])
+            self.assertEqual(s.counts(self.inventory, {"Card 0": []}), {"Card 0": 1})

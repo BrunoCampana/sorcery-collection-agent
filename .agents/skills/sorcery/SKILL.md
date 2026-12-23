@@ -11,7 +11,7 @@ Never imply that Curiosa changed.
 
 Check pending.json before starting a lot. Resume with pending. Never abandon
 without explicit instruction. For regular cards count every physical copy
-across photos, including repeats. Ignore Lance, Skeleton and Footsoldier.
+across photos, including repeats. Ignore every token, even if it has a rarity.
 Repeated video frames do not prove extra copies. Request clarification for
 uncertain names, never silently correct them. Write a fresh two-column
 CSV in data/ and run plan, adding --sealed for pulls.

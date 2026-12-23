@@ -9,8 +9,8 @@ writes to Curiosa. Keep all inputs, photos and backups under ignored data/.
 Run `sync` for the official catalog and again for new sets. A failed refresh
 keeps the previous file. Beta wins reprints, followed by Arthurian Legends,
 Dragonlord, Gothic and Frost Mage Vs. Lavamancer. Alpha-only and promo-only
-cards are out of scope. Use regular cards only. Lance, Skeleton and
-Footsoldier are ignored everywhere.
+cards are out of scope. Use regular cards only. Ignore all official Token entries,
+including those with a rarity. Recognize both Foot Soldier and Footsoldier.
 
 Choose `init --empty` only to start from scratch. Otherwise use
 `import data/start.csv` with UTF-8 card_name,quantity (BOM optional).

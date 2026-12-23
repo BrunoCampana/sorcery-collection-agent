@@ -16,7 +16,7 @@ from urllib.request import urlopen
 DATA = Path("data")
 SETS = ["Beta", "Arthurian Legends", "Dragonlord", "Gothic", "Frost Mage Vs. Lavamancer"]
 TARGET = {"Unique": 1, "Elite": 2, "Exceptional": 4, "Ordinary": 5, "Avatar": 1}
-TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier"}
+TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier", "bruin", "frog", "tawny"}
 CURIOSA = ["Card Name", "Card Slug", "Quantity", "Set Name", "Printed At",
            "Product", "Finish", "Notes"]
 HEADER = ["card_name", "quantity"]
@@ -52,7 +52,7 @@ def catalog(cards):
     seen = set()
     for card in cards:
         name = card["name"].strip()
-        if key(name) in TOKENS:
+        if key(name) in TOKENS or key(card["engine"].get("category") or "") == "token":
             continue
         sets = {p["set"]["name"] for p in card["printings"]}
         edition = next((s for s in SETS if s in sets), None)
@@ -72,12 +72,19 @@ def catalog(cards):
 
 def sync(cache):
     with urlopen("https://api.sorcerytcg.com/api/cards", timeout=45) as response:
-        cards = catalog(json.load(response))
+        refresh_catalog(cache, json.load(response))
+
+
+def refresh_catalog(cache, records):
+    cards = catalog(records)
+    tokens = TOKENS | {key(c["name"]) for c in records
+                       if key(c["engine"].get("category") or "") == "token"}
     if {s for s, r in cards.values()} != set(SETS):
         raise ValueError("Incomplete catalog")
-    if cache.exists() and any(key(n) not in TOKENS and n not in cards for n in read(cache)):
+    if cache.exists() and any(key(n) not in tokens and n not in cards for n in read(cache)):
         raise ValueError("Catalog lost names. Review changes before replacing cache.")
     save(cache, cards)
+    save(cache.with_name("tokens.json"), sorted(tokens))
     print(f"Cached {len(cards)} names")
 
 
@@ -154,6 +161,8 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
     if not isinstance(flagged, list):
         raise ValueError("Expected a list of flagged Exceptionals")
     for n in flagged:
+        if key(n) in TOKENS:
+            continue
         if n not in cards or cards[n][1] != "Exceptional":
             raise ValueError(f"Review flagged Exceptional: {n}")
     cache = prices.get("_cache", {})
@@ -327,6 +336,9 @@ def run(args):
     inventory = DATA / "collection.csv"
     pending = DATA / "pending.json"
     action = args.action
+    token_cache = DATA / "tokens.json"
+    if token_cache.exists():
+        TOKENS.update(read(token_cache))
     if action == "sync":
         return sync(cache)
     if action == "abandon":
