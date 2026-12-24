@@ -83,7 +83,11 @@ and version. Check exit status and JSON. Never invent script output.
   from additional copies toward targets. Reprints count under one preferred
   set, Beta first. These reports measure goals, not sealed product contents.
 - Use begin sealed for cataloging cards up to targets or sorting pulls.
-  Use begin offer for purchases. Resume existing open state
+  Use begin offer for purchases, including cards already in hand when the
+  collector wants to know how much to pay. Explain that the quoted subtotal
+  covers only recommended copies. If the agreed purchase includes extras,
+  clarify quantities before treating the subtotal as the amount owed.
+  Resume existing open state
   across chats. Only abandon an open lot on explicit instruction.
 - For photos count each visible title, including repeats and bottom strips
   of sites. Suggest overlapping cards with titles exposed. Ignore hidden

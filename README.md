@@ -1,57 +1,67 @@
 # Sorcery Collection Agent
 
-An AI agent that manages your Sorcery TCG collection for you. It saves you time by taking care of repetitive tasks like counting duplicate cards, checking offers against your collection and recording what you keep.
+_An AI agent that catalogs your Sorcery TCG cards and keeps your inventory up to date._
+
+Spend less time cataloging cards and managing your inventory. Send a photo, dictate card names or paste a list. The agent counts every copy in the batch, checks what you already own and updates your inventory once you confirm what to keep.
+
+Ask the agent to use your inventory to evaluate an offer, find gaps in your playsets or estimate how much it would cost to complete your collection.
 
 ## What it can do
 
 - [Catalog cards from photos, dictation or text](#catalog-cards-from-photos-dictation-or-text)
-- [Check an offer and price a purchase](#check-an-offer-and-price-a-purchase)
-- [Sort booster pulls](#sort-booster-pulls)
+- [Check an offer and catalog your purchase](#check-an-offer-and-catalog-your-purchase)
+- [Catalog your booster pulls](#catalog-your-booster-pulls)
 - [Look up cards you own](#look-up-cards-you-own)
 - [Find missing cards and estimate the cost to finish](#find-missing-cards-and-estimate-the-cost-to-finish)
-- [Import or export your collection](#import-or-export-your-collection)
+- [Import or export your inventory](#import-or-export-your-inventory)
 
 ## Getting started
 
-### ChatGPT plugin
-
-#### Prerequisites
-
-- **ChatGPT Plus or higher.** Processing card photos and large batches uses enough tokens that the project requires Plus as a minimum for regular use.
-- Access to plugin ZIP uploads, Library files and Python execution. Check for **Add ZIP file** under **Plugins** on [ChatGPT web](https://chatgpt.com/).
-- A browser for installation. On a phone, open ChatGPT in your browser for this step. You can then use the plugin in the ChatGPT app on the same account where supported.
+The agent is currently available only as a ChatGPT plugin. You’ll need ChatGPT Plus or a higher-tier plan to use it.
 
 #### Installation
 
-1. Open the [latest GitHub release](https://github.com/BrunoCampana/sorcery-collection-agent/releases/latest).
-2. Under **Assets**, download the plugin ZIP (for example, **sorcery-collection-agent-0.2.0.zip**). Keep it zipped. GitHub's two **Source code** downloads are for developers.
-3. In ChatGPT on the web, open **Plugins → Add ZIP file**, choose the downloaded ZIP and follow the prompts.
-4. Open a new chat, select **Sorcery Collection Agent** from the plugins menu and send *“Help me set up my collection.”*
+We plan to submit the plugin to OpenAI so you can install it directly from the ChatGPT plugin directory. For now, follow these steps to install it manually.
 
-For a newer release, download the new ZIP and open your existing plugin’s details and select **Upload new version** when available. Imported copies receive updates manually. [ChatGPT plugin help](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+1. Open the [latest GitHub release](https://github.com/BrunoCampana/sorcery-collection-agent/releases/latest).
+2. Under **Assets**, download the plugin ZIP (for example, **sorcery-collection-agent-0.2.1.zip**).
+3. In ChatGPT on the web, open **Plugins → Add ZIP file**, choose the downloaded ZIP and follow the prompts.
+4. Open a new chat, select **Sorcery Collection Agent** from the plugins menu and send *“Help me start cataloging my collection.”*
+
+#### Update to a newer version
+
+If you installed the plugin from a ZIP file, you’ll need to update it manually.
+
+1. Download the plugin ZIP from the [latest GitHub release](https://github.com/BrunoCampana/sorcery-collection-agent/releases/latest).
+2. In ChatGPT on the web, open **Plugins** and select **Sorcery Collection Agent** to view its details.
+3. Select **Upload new version**, choose the ZIP you downloaded and follow the prompts.
+
+If you don’t see **Upload new version**, check the [ChatGPT plugin help page](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt).
 
 #### Initial setup
 
-1. The agent checks for an existing collection and guides you through setup in your language.
-2. Choose to start empty, resume an existing collection or upload a CSV. You can use a Curiosa export or a spreadsheet saved as CSV with two columns named `card_name` and `quantity`.
+1. The agent checks for an existing inventory and guides you through setup in your language.
+2. Start with an empty inventory, continue using your existing one or import a CSV of cards you’ve already cataloged. You can use a Curiosa export or a spreadsheet saved as CSV with two columns named `card_name` and `quantity`.
 3. For an import, review the counts and any skipped or unfamiliar cards. Confirm when the preview looks right.
-4. The agent verifies the saved collection and reports your total copies and distinct card names.
+4. The agent verifies your inventory and reports the total number of copies and distinct card names.
 
 #### How to use it
 
-Select the plugin and describe what you want in your own words. Try *“A friend offered me these cards. Which ones do I need?”* and attach a photo. See [Tasks](#tasks) for more examples.
+Select the plugin, attach a photo and try *“Help me catalog these cards.”* If the cards are for sale, ask *“A friend offered me these cards. Which ones do I need?”* See [Tasks](#tasks) for more examples.
 
 ## How it works
 
+- **Cataloging.** The agent checks names against the official Sorcery card catalog, asks about unclear names and records the copies you confirm in your inventory.
 - **Cost.** The plugin is free. You need a ChatGPT Plus subscription or higher, and your plan’s usage limits apply.
-- **Storage.** Your collection lives in a CSV file in your ChatGPT Library. The agent reads it again in new chats.
-- **Privacy.** The plugin processes your collection inside ChatGPT. Public catalog and price requests contain no inventory data. The project maintainer receives no copy of your collection.
-- **Portability.** You can download a CSV copy and import it again later. A confirmed import replaces the collection for that profile.
+- **Storage.** Your inventory is a digital record of the cards in your collection and how many copies you own. The agent saves it as a CSV file in your ChatGPT Library and reads it again in new chats.
+- **Privacy.** Only ChatGPT has your data (your collection). No other application will access it.
+- **Portability.** You can export your inventory as a CSV file and import it again later. A confirmed import replaces the inventory for that profile.
 - **Counting.** Regular cards with the same name count together across editions. Tokens are ignored. The Curiosa importer skips foils and promotional sets.
 - **Goals.** The default targets include your binder copy. They are one Avatar or Unique, two Elites, four Exceptionals and five Ordinaries per name.
 - **Prices.** The agent uses regular TCGplayer Low prices in USD for Avatars, Uniques and Elites, and set averages for Ordinaries and Exceptionals. It lists missing prices separately.
 - **Exceptions.** You can request individual pricing for specific Exceptionals. Their target drops to three when the individual Low exceeds $2.
-- **Updates.** The agent handles one batch at a time, asks before recording changes, saves a backup and checks the result.
+- **Updates.** The agent handles one batch at a time. It asks for confirmation before updating your inventory, backs up the previous counts and verifies the new ones.
+- **Data sources.** The agent uses the [official Sorcery API](https://api.sorcerytcg.com/api/cards) for the card catalog and [TCGCSV](https://tcgcsv.com/docs) for daily TCGplayer Low prices.
 
 ## Tasks
 
@@ -59,39 +69,39 @@ Select the plugin and describe what you want in your own words. Try *“A friend
 
 1. Say *“Help me catalog these cards and keep the copies I need.”*
 2. Send photos, dictate names or type a list. Overlap cards to save space while keeping every name visible, including the bottom edge of sites.
-3. Send more batches as needed. Say when a photo replaces an earlier one and when you are finished.
-4. The agent adds repeated names together and asks about unclear titles.
-5. Check the proposed quantities and confirm what to keep. The agent records those copies and verifies the new counts.
+3. Keep sending photos or dictating names for the same batch. Point out any retakes and tell the agent when you’re done.
+4. The agent counts duplicates across the batch, checks your inventory and suggests how many to keep.
+5. Check the proposed quantities and confirm what to keep. The agent adds those copies to your inventory and verifies the new counts.
 
-### Check an offer and price a purchase
+### Check an offer and catalog your purchase
 
 1. Send the offer and ask *“Which cards should I buy and how much would they cost?”*
-2. The agent compares the offer with your goals and shows quantities to buy, extras to skip, prices and a subtotal.
+2. The agent compares the offer with your inventory and copy targets. It lists how many to buy, which extras to skip, prices and a subtotal.
 3. After buying, say what you purchased, for example *“I bought everything you suggested except Avalon.”*
-4. The agent recalculates the amount and records only the confirmed purchase.
+4. The agent recalculates the cost, catalogs the cards you bought and verifies the new counts in your inventory.
 
-### Sort booster pulls
+### Catalog your booster pulls
 
-1. Say *“I opened these boosters. Help me sort the cards.”* Attach photos or dictate the pulls.
-2. The agent shows what goes in your binder, what goes in your playset boxes and what you can resell.
-3. Confirm the cards you kept. The agent adds them to your collection and leaves out the resale pile.
+1. Say *“I opened these boosters. Help me decide what to keep and catalog those cards.”* Attach photos or dictate the pulls.
+2. The agent checks your inventory and suggests which copies to put in your binder, which to store in your playset boxes and which to resell.
+3. Confirm which copies you’re keeping. The agent catalogs those copies and leaves the resale pile out of your inventory.
 
 ### Look up cards you own
 
 1. Ask *“How many copies of Fireball and Avalon do I have?”*
-2. The agent checks the latest saved collection and returns the count for each name.
+2. The agent checks your latest inventory and reports the count for each card.
 
 ### Find missing cards and estimate the cost to finish
 
 1. Ask *“Which Beta Elites am I missing?”* or *“How much would it cost to complete my collection?”*
-2. The agent groups missing copies by set and rarity and includes prices when requested.
-3. Ask *“Which cards have I never collected?”* to see only missing first copies. A complete preconstructed deck can still fall short of your copy targets.
+2. The agent checks your inventory against the official card catalog and your copy targets. It groups missing copies by set and rarity and includes prices when requested.
+3. Ask *“Which cards am I missing entirely?”* to see only missing first copies. A complete preconstructed deck can still fall short of your copy targets.
 
-### Import or export your collection
+### Import or export your inventory
 
-1. To import, attach your CSV and say *“Preview this collection.”*
+1. To import, attach your CSV and say *“Show me how importing this file would change my inventory.”*
 2. The agent shows additions, removals and exclusions. Resolve unfamiliar names and confirm the replacement.
-3. To export, ask *“Give me a CSV copy of my collection.”* The agent checks the latest file and gives you a downloadable copy.
+3. To export, ask *“Export my inventory as a CSV file.”* The agent verifies the latest counts and gives you a downloadable copy.
 
 ## For developers
 
