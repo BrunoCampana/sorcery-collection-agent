@@ -25,8 +25,9 @@ We plan to submit the plugin to OpenAI so you can install it directly from the C
 
 1. Open the [latest GitHub release](https://github.com/BrunoCampana/sorcery-collection-agent/releases/latest).
 2. Under **Assets**, download the plugin ZIP (for example, **sorcery-collection-agent-0.2.1.zip**).
-3. In ChatGPT on the web, open **Plugins → Add ZIP file**, choose the downloaded ZIP and follow the prompts.
-4. Open a new chat, select **Sorcery Collection Agent** from the plugins menu and send *“Help me start cataloging my collection.”*
+3. In ChatGPT on the web, open **Plugins → Add ZIP file** and upload the ZIP you downloaded.
+4. Select **Connect** and follow the prompts.
+5. Open a new chat, type `@sorcery-` and select **Sorcery Collection Agent**. Try asking *“Help me start cataloging my collection.”*
 
 #### Update to a newer version
 
