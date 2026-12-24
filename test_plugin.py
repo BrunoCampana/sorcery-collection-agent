@@ -15,7 +15,7 @@ class PluginTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         with ZipFile(build(self.root)) as archive:
-            self.assertEqual(len(archive.namelist()), 6)
+            self.assertEqual(len(archive.namelist()), 7)
             self.assertIsNone(archive.testzip())
             archive.extractall(self.root)
         self.data = self.root / "data"
@@ -73,4 +73,11 @@ class PluginTests(unittest.TestCase):
         receipt = state.read_bytes()
         self.assertEqual(self.invoke("lookup", self.part, version="2"), {"A": 1, "B": 1})
         self.invoke("missing", "--cost", version="2")
+        exported = self.invoke("export", version="2")
+        self.assertEqual(exported["copies"], 2)
+        copy = self.root / exported["file"]
+        self.assertEqual(copy.read_bytes(), self.current.read_bytes())
         self.assertEqual(state.read_bytes(), receipt)
+        self.invoke("begin", "import", version="2")
+        preview = self.invoke("snapshot", copy, version="2")["result"]
+        self.assertEqual((preview["added"], preview["removed"]), ({}, {}))

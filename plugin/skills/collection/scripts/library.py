@@ -40,6 +40,10 @@ def run(args):
     if quotes.exists():
         prices["_cache"] = s.read(quotes)
     action = args.action
+    if action == "export":
+        output = Path("data/sorcery-export.csv")
+        s.replace_inventory(output, None, owned, cards)
+        return dict(file=str(output), names=len(owned), copies=owned.total())
     if action == "inspect":
         return dict(names=len(owned), copies=owned.total(), digest=s.digest(SOURCE))
     if action == "lookup":
@@ -124,7 +128,7 @@ def main():
     parser.add_argument("identity")
     parser.add_argument("version")
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("inspect", "plan", "verify", "abandon", "resume"):
+    for name in ("inspect", "export", "plan", "verify", "abandon", "resume"):
         commands.add_parser(name)
     commands.add_parser("begin").add_argument("mode", choices=["offer", "sealed", "import", "curiosa"])
     for name in ("lookup", "snapshot", "capture"):

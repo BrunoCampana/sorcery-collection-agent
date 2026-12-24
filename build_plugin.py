@@ -12,6 +12,7 @@ def build(directory):
     manifest = json.loads((PLUGIN / "plugin.json").read_text())
     files = {name: PLUGIN / name for name in (
         "plugin.json", "assets/cards.svg", "skills/collection/SKILL.md", SCRIPTS + "library.py")}
+    files["LICENSE"] = ROOT / "LICENSE"
     for script in ("sorcery.py", "sync_prices.py"):
         files[SCRIPTS + script] = ROOT / script
     directory.mkdir(exist_ok=True)

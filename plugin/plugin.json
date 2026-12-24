@@ -1,7 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sorcery-collection-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "license": "MIT",
   "author": {"name": "Bruno Campana"},
   "description": "Manage regular Sorcery cards from photos, dictated lists and CSV snapshots.",
   "extensions": {"com.openai": {"interface": {
@@ -12,6 +13,6 @@
     "longDescription": "Compare offers, sort booster pulls, estimate gaps and verify confirmed changes to a private Library CSV.",
     "logo": "./assets/cards.svg",
     "composerIcon": "./assets/cards.svg",
-    "defaultPrompt": ["Help me import my Curiosa collection.", "Check these cards against my collection.", "Which cards am I missing?"]
+    "defaultPrompt": ["Help me set up my collection.", "Check these cards against my collection.", "Which cards am I missing?"]
   }}}
 }
