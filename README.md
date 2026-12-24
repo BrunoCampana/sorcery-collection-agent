@@ -17,7 +17,8 @@ An AI agent that manages your Sorcery TCG collection for you. It saves you time 
 
 #### Prerequisites
 
-- A ChatGPT account with plugin ZIP uploads, Library file access and Python execution. Availability varies by plan, region and workspace. Check for **Add ZIP file** under **Plugins** on [ChatGPT web](https://chatgpt.com/).
+- **ChatGPT Plus or higher.** Processing card photos and large batches uses enough tokens that the project requires Plus as a minimum for regular use.
+- Access to plugin ZIP uploads, Library files and Python execution. Check for **Add ZIP file** under **Plugins** on [ChatGPT web](https://chatgpt.com/).
 - A browser for installation. On a phone, open ChatGPT in your browser for this step. You can then use the plugin in the ChatGPT app on the same account where supported.
 
 #### Installation
@@ -42,7 +43,7 @@ Select the plugin and describe what you want in your own words. Try *“A friend
 
 ## How it works
 
-- **Cost.** The plugin is free. Your usual ChatGPT subscription costs and usage limits apply.
+- **Cost.** The plugin is free. You need a ChatGPT Plus subscription or higher, and your plan’s usage limits apply.
 - **Storage.** Your collection lives in a CSV file in your ChatGPT Library. The agent reads it again in new chats.
 - **Privacy.** The plugin processes your collection inside ChatGPT. Public catalog and price requests contain no inventory data. The project maintainer receives no copy of your collection.
 - **Portability.** You can download a CSV copy and import it again later. A confirmed import replaces the collection for that profile.
