@@ -139,8 +139,11 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(json.loads(prefs.read_text()), {"priceField": "marketPrice"})
 
     def test_curiosa(self):
+        catalog = json.loads(self.catalog.read_text())
+        catalog["cards"]["B"]["printings"][0].update(id="b-beta", product="Booster")
+        self.catalog.write_text(json.dumps(catalog))
         source = ("\ufeffCard Name,Card Slug,Quantity,Set Name,Printed At,Product,Finish,Notes\n"
-                  "B,b,3,Beta,,Booster,Standard,\n"
+                  "B,b,3,Beta,2024-01-01,Booster,Standard,Keep\n"
                   "b,b,2,Gothic,,PreconstructedDeck,Standard,\n"
                   "A,a,4,Beta,,Booster,Foil,\n"
                   "A,a,1,Promo,,DraftKit,Standard,\n"
@@ -152,7 +155,27 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(len(result["excluded"]), 0)
         self.invoke("prepare")
         self.assertEqual(self.part.read_text(), source)
-        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,5\nB,5\n")
+        proposed = self.data / "proposed.csv"
+        self.assertIn("A,4,Beta,Foil,Booster", proposed.read_text())
+        self.assertIn("B,3,Beta,Standard,Booster,b-beta,2024-01-01,Keep", proposed.read_text())
+        self.assertIn("B,2,Gothic,Standard,PreconstructedDeck", proposed.read_text())
+        self.current.write_text("card_name,quantity\nA,5\nB,5\n")
+        self.invoke("verify", version="2", fail=True)
+        self.current.write_bytes(proposed.read_bytes())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 10)
+        export = self.root / self.invoke("export")["file"]
+        self.assertEqual(export.read_bytes(), proposed.read_bytes())
+        self.assertFalse(self.invoke("preview-import", export)["changed"])
+
+    def test_initial_import_preview_is_read_only(self):
+        self.current.unlink()
+        result = self.invoke("preview-import", self.part)
+        self.assertEqual((result["copies"], result["names"]), (2, 2))
+        self.assertEqual(list(self.data.iterdir()), [self.part])
+        result = self.invoke("preview-import", self.part, "--stage-new")
+        self.assertTrue((self.root / result["file"]).exists())
+        self.assertFalse(self.current.exists())
+        self.assertFalse((self.data / "session.json").exists())
 
     def test_unknown_and_stale_import(self):
         self.invoke("begin", "import")

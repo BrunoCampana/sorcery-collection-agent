@@ -102,7 +102,7 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 ### Import or export your inventory
 
 1. To import, attach your CSV and say *“Show me how importing this file would change my inventory.”*
-2. The agent shows additions, removals and exclusions. Resolve unfamiliar names and confirm the replacement.
+2. The agent keeps any printing details in your Curiosa or plugin export. Review the preview, resolve unfamiliar names and confirm to save. If you already have an inventory, the import replaces it.
 3. To export, ask *“Export my inventory as a CSV file.”* The agent verifies the latest counts and gives you a downloadable copy.
 
 ## For developers

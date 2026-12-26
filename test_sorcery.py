@@ -85,7 +85,7 @@ class PolicyTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "proposed.csv"
-            with patch.object(s, "counts", return_value={}):
+            with patch.object(s, "scan_inventory", return_value=({}, [], [])):
                 with self.assertRaisesRegex(ValueError, "Verification"):
                     s.write_snapshot(output, {"A": 1}, CARDS)
             with self.assertRaises(FileExistsError):

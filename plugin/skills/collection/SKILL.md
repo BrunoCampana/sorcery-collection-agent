@@ -47,9 +47,7 @@ Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain playset
 counting, default goals and Library storage. Help identify the format
 from its headers. Ask for a corrected file when unsupported. Check that the bundled
 catalog is available before creating the initial CSV. Follow the setup checks below.
-For imports use the snapshot workflow, explain exclusions and removals,
-and wait for confirmation before replacing counts. If the user cancels,
-close the open batch explicitly and explain any empty profile already created.
+For imports follow Import inventory below before creating any Library files.
 Finish with inspect on the latest readback, report copies and names and
 suggest a first lookup. Do not require a purchase to finish setup.
 
@@ -59,11 +57,6 @@ Suggested wording for the applicable steps only:
   default, the goal is one playset per card, counting reprints together.”
 - Import without a file: “Upload your Curiosa export or a CSV with
   card_name and quantity columns.”
-- After resolving issues and showing the preview and any removals:
-  “Replace your inventory with these {copies} copies?” For an empty
-  inventory, use “Import these {copies} copies?”
-- Verified import: “I verified {copies} copies across {names} distinct
-  cards. Want to look up a card?”
 - Verified empty start: “Your inventory is ready. Whenever you like, send
   a photo or tell me the card names and quantities.” If cards are already
   supplied, continue with the requested task instead of asking again.
@@ -98,10 +91,9 @@ For an existing inventory, verify any state's identity against the CSV ID.
 Read latest stable ID, version and complete contents into data/current.csv.
 If only a complete unambiguous rendered CSV is available, remove viewer
 indices and reconstruct all rows, disclosing this fallback. For first setup
-only, after explicit empty-start or import choice, check that both the CSV
-and state are still absent. Create one header-only card_name,quantity CSV
-using the procedure below and bind to its verified ID. Explain that an
-import will then require confirmation.
+only, after an explicit empty-start choice, check that both the CSV and state
+are still absent. Create one header-only card_name,quantity CSV using the
+procedure below and bind to its verified ID. For imports use Import inventory.
 Never recreate a missing previously bound inventory.
 
 ### Creating a new Library file
@@ -116,7 +108,7 @@ Use one setup session per profile. For the initial CSV, state or backup:
    returned stable ID and version. Never use an overwrite-by-name operation.
 3. Search that parent again. Require exactly one exact match with that ID. Read it
    back by ID and check its version and complete contents against the intended
-   file. For the initial CSV verify the header and zero rows. For state check
+   file. For an empty start verify the header and zero rows. For state check
    the inventory binding and transaction ID as well.
 4. If visibility is delayed, retry only the reads. On ambiguous results,
    duplicate names, unexpected contents or uncertain creation, stop before
@@ -204,10 +196,43 @@ and version. Check exit status and JSON. Never invent script output.
   unresolved targets and review flags. For pulls show binder, boxes and
   resell. Targets are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4.
   Individual quotes affect price only. Explicit targets win.
-- To replace a snapshot use begin curiosa for a Curiosa export or begin
-  import for two-column CSV, then snapshot data/input.csv. Preserve the
-  original. Review accepted counts, exclusions, additions, removals and
-  unknowns before confirmation. Replacing a snapshot can remove cards.
+
+## Import inventory
+
+1. Accept the Curiosa CSV, a two-column card_name,quantity CSV or an export
+   from this plugin. Identify the format from its headers. Keep the upload
+   intact and stage a private copy as data/input.csv.
+2. Discover the profile and any active transaction without writes. For an
+   existing inventory stage a fresh read as data/current.csv. For a new
+   profile leave that path absent. Run preview-import data/input.csv using
+   the current ID and version, or placeholders for a new profile. Add
+   --curiosa for a Curiosa export. Preview never writes to Library.
+3. Resolve unknown or conflicting names using the suggestions as candidates.
+   Ask “Did you mean {suggestion} for {name}?” when appropriate. Skip a
+   non-token row only when the user agrees. Apply edits to a working copy,
+   then revalidate. Ignore all recognized tokens. Preserve supplied printing
+   details. Leave unknown details blank and skip routine questions about them.
+4. Report distinct names and total copies. For an existing inventory show
+   added and removed copies and mention any printing changes even if counts
+   are unchanged. An identical import needs no write. Stop on an empty or
+   unresolved result. Suggested prompts:
+   - “Import {copies} copies across {names} distinct cards?”
+   - “This will replace your inventory. {added} copies will be added and
+     {removed} removed. Confirm replacement?”
+5. Wait for explicit confirmation and keep the approved working CSV fixed.
+   If the inventory or working CSV changes, show a new preview and ask again.
+   If the user cancels before confirmation, discard the local preview.
+   - For a new profile recheck that inventory and state are absent. Run
+     preview-import again with --stage-new to generate data/proposed.csv.
+     Create inventory.csv directly from that file using the creation checks.
+     Verify its ID, version and complete contents. On uncertain creation,
+     retry reads only. No initial transaction or backup is needed.
+   - For an existing profile reload the verified ID, version, contents and
+     transaction state. Do not overwrite an unrelated open batch. Run begin
+     curiosa for a Curiosa export or begin import for a plugin or two-column
+     CSV, then snapshot with the approved file. Follow the commit protocol.
+6. Run inspect on the verified readback and report “Imported {copies} copies
+   across {names} distinct cards.” Import never needs price data.
 
 ## Commit protocol
 

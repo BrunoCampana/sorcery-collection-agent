@@ -19,6 +19,8 @@ TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier"}
 CURIOSA = ["Card Name", "Card Slug", "Quantity", "Set Name", "Printed At",
            "Product", "Finish", "Notes"]
 HEADER = ["card_name", "quantity"]
+DETAILS = ["set", "finish", "product", "printing_id", "printed_at", "notes"]
+CURIOSA_DETAILS = ["Set Name", "Finish", "Product", None, "Printed At", "Notes"]
 
 
 def key(name):
@@ -60,19 +62,29 @@ class CardIndex(dict):
     def __init__(self):
         super().__init__()
         self.aliases = {}
+        self.slugs = {}
+        self.printings = {}
+        self.tokens = set(TOKENS)
 
 
 def catalog(data):
     """Select one reference edition for each playable identity."""
     result = CardIndex()
     seen = set()
-    for card in data["cards"].values():
+    for slug, card in data["cards"].items():
         name = card["name"]
         if not name or key(name) in seen:
             raise ValueError(f"Invalid or duplicate card: {name}")
         seen.add(key(name))
         if key(name) in TOKENS or card["category"] == "Token":
+            result.tokens.add(key(name))
+            result.tokens.add(key(slug))
             continue
+        result.slugs[key(slug)] = name
+        result.printings[name] = [
+            (data["sets"][p["set"]]["name"], p["finish"], p.get("product", ""), p.get("id", ""))
+            for p in card["printings"]
+        ]
         editions = {data["sets"][p["set"]]["name"] for p in card["printings"]
                     if p["finish"] == "Standard"}
         if not editions:
@@ -95,6 +107,18 @@ def catalog(data):
 
 
 def scan(path, cards, *, curiosa=False):
+    rows, excluded, unmatched = scan_inventory(path, cards, curiosa=curiosa)
+    return totals_by_name(rows), excluded, unmatched
+
+
+def totals_by_name(rows):
+    totals = Counter()
+    for (name, *_), quantity in rows.items():
+        totals[name] += quantity
+    return totals
+
+
+def scan_inventory(path, cards, *, curiosa=False):
     columns = ["Card Name", "Quantity"] if curiosa else HEADER
     names = {key(n): n for n in cards}
     names.update(getattr(cards, "aliases", {}))
@@ -104,23 +128,42 @@ def scan(path, cards, *, curiosa=False):
         rows = csv.DictReader(stream, strict=True)
         fields = rows.fieldnames or []
         expected = CURIOSA if curiosa else HEADER
-        if fields != expected:
+        detailed = not curiosa and fields == HEADER + DETAILS
+        if fields != expected and not detailed:
             raise ValueError(f"Check CSV headers: {fields}, expected {expected}")
+        detail_columns = CURIOSA_DETAILS if curiosa else DETAILS if detailed else []
         for row in rows:
             if None in row or None in row.values():
                 raise ValueError(f"Malformed row {rows.line_num}")
             raw = row[columns[0]].strip()
-            if key(raw) in TOKENS:
+            slug = key(row["Card Slug"]) if curiosa else ""
+            tokens = getattr(cards, "tokens", TOKENS)
+            if key(raw) in tokens or slug and slug in tokens:
                 continue
             count = row[columns[1]].strip()
             if not count.isdecimal() or int(count) < 1:
                 raise ValueError(f"Invalid quantity on row {rows.line_num}")
             item = dict(row=rows.line_num, name=raw, quantity=int(count))
-            if key(raw) not in names:
+            name = names.get(key(raw))
+            by_slug = getattr(cards, "slugs", {}).get(slug)
+            if name and by_slug and name != by_slug:
+                unmatched.append(dict(item, suggestions=[name, by_slug]))
+                continue
+            name = name or by_slug
+            if not name:
                 guesses = difflib.get_close_matches(key(raw), names)
-                unmatched.append(dict(item, suggestions=[names[g] for g in guesses]))
-            else:
-                totals[names[key(raw)]] += int(count)
+                unmatched.append(dict(item, suggestions=list(dict.fromkeys(names[g] for g in guesses))))
+                continue
+            details = [row[col].strip() if col else "" for col in detail_columns]
+            if detail_columns:
+                details[-1] = row[detail_columns[-1]]
+            if curiosa and any(details[:3]):
+                matches = [printing for printing in getattr(cards, "printings", {}).get(name, [])
+                           if all(not value or key(value) == key(actual)
+                                  for value, actual in zip(details[:3], printing))]
+                if len(matches) == 1:
+                    details[3] = matches[0][3]
+            totals[(name, *(details if any(details) else []))] += int(count)
     return totals, excluded, unmatched
 
 
@@ -226,17 +269,26 @@ def digest(path):
 
 def write_snapshot(inventory, totals, cards):
     """Stage and verify a new CSV in the isolated workspace."""
+    write_inventory(inventory, Counter({(name,): qty for name, qty in totals.items()}), cards)
+
+
+def write_inventory(inventory, rows, cards):
     if inventory.exists():
         raise FileExistsError(inventory)
-    if any(n not in cards or key(n) in TOKENS or type(q) is not int or q < 1
-           for n, q in totals.items()):
+    if any(row[0] not in cards or key(row[0]) in TOKENS or type(qty) is not int or qty < 1
+           for row, qty in rows.items()):
         raise ValueError("Invalid planned inventory. Review a fresh plan.")
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(HEADER)
-    writer.writerows(sorted(totals.items()))
+    detailed = any(len(row) > 1 for row in rows)
+    writer.writerow(HEADER + DETAILS if detailed else HEADER)
+    for (name, *details), qty in sorted(rows.items()):
+        if detailed and not details:
+            details = [""] * len(DETAILS)
+        writer.writerow([name, qty, *details])
     atomic(inventory, output.getvalue().encode())
-    if counts(inventory, cards) != totals:
+    actual, _, errors = scan_inventory(inventory, cards)
+    if errors or actual != rows:
         raise ValueError("Verification failed. Reconcile inventory and backup before retrying.")
 
 

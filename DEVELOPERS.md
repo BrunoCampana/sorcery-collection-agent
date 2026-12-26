@@ -81,10 +81,23 @@ ambiguous evidence with the collector before committing changes.
 
 ### ADR 3 — One authoritative CSV per profile
 
-ChatGPT Library provides cross-chat persistence. Each row contains
-card_name and a positive integer quantity. CSV is portable and auditable,
-but loses printing, finish, condition and provenance. Curiosa imports replace
-counts after review. External account linking and automatic mirrors are deferred.
+ChatGPT Library provides cross-chat persistence. Inventory rows require
+`card_name` and a positive integer `quantity`. The extended CSV adds
+`set,finish,product,printing_id,printed_at,notes`. Missing values stay blank.
+Two-column inventories remain readable. The same card can have several
+rows with different details, which count together toward a playset. Exports
+preserve these rows and subsequent additions preserve their details.
+
+Curiosa imports use the bundled catalog to resolve names, printed aliases
+and slugs. Conflicting identities need review. Copy the supplied edition,
+finish, product, date and notes. Derive a printing ID only when the supplied
+edition, finish or product gives a single matching printing. Retain reported
+details even when the catalog cannot identify an exact printing.
+
+Imports replace the selected profile's snapshot after confirmation. Preview
+runs locally before any Library writes. The first import creates the final
+CSV directly. Replacement uses the existing version check, backup and
+readback. Readback verification compares quantities and printing details.
 
 The host resolves the private Library folder by name and parent ID on each
 visit. The default profile uses the following layout. Additional profiles

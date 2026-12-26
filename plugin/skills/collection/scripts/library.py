@@ -1,5 +1,6 @@
 """Prepare local snapshots for versioned host Library operations."""
 import argparse
+import csv
 import json
 import uuid
 from collections import Counter
@@ -36,10 +37,36 @@ def selection(plan):
                      for row in plan["rows"]]}
 
 
-def run(args):
-    catalog = s.load_catalog()
-    cards = s.catalog(catalog)
-    owned = s.counts(SOURCE, cards)
+def inventory(path, cards):
+    rows, _, errors = s.scan_inventory(path, cards)
+    if errors:
+        raise ValueError(f"Review unknown names: {errors}")
+    return rows
+
+
+def import_preview(path, cards, current, *, curiosa):
+    rows, excluded, errors = s.scan_inventory(path, cards, curiosa=curiosa)
+    totals = s.totals_by_name(rows)
+    owned = s.totals_by_name(current)
+    result = dict(names=len(totals), copies=totals.total(), previous_copies=owned.total(),
+                  excluded=excluded, unresolved=errors, added=dict(totals-owned),
+                  removed=dict(owned-totals), changed=rows != current,
+                  printing_details_changed=(
+                      {row: qty for row, qty in rows.items() if len(row) > 1} !=
+                      {row: qty for row, qty in current.items() if len(row) > 1}
+                  ))
+    return rows, result
+
+
+def encode_rows(rows):
+    return [[list(row), qty] for row, qty in sorted(rows.items())]
+
+
+def decode_rows(rows):
+    return Counter({tuple(row): qty for row, qty in rows})
+
+
+def load_prices(catalog):
     prices = s.pricing()
     quotes = Path("data/quotes.json")
     if quotes.exists():
@@ -47,17 +74,35 @@ def run(args):
         if (cached.get("catalogVersion") == catalog["metadata"]["catalogVersion"]
                 and cached.get("priceField") == prices["priceField"]):
             prices["_cache"] = cached
+    return prices
+
+
+def run(args):
+    catalog = s.load_catalog()
+    cards = s.catalog(catalog)
     action = args.action
+    if action == "preview-import":
+        current = inventory(SOURCE, cards) if SOURCE.exists() else Counter()
+        rows, result = import_preview(args.csv, cards, current, curiosa=args.curiosa)
+        if args.stage_new:
+            if SOURCE.exists() or STATE.exists() or not rows or result["unresolved"]:
+                raise ValueError("New inventory requires verified absence and a complete nonempty import")
+            s.write_inventory(OUTPUT, rows, cards)
+            result.update(file=str(OUTPUT), digest=s.digest(OUTPUT))
+        return result
+
+    current = inventory(SOURCE, cards)
+    owned = s.totals_by_name(current)
     if action == "export":
         output = Path("data/sorcery-export.csv")
-        s.write_snapshot(output, owned, cards)
+        s.write_inventory(output, current, cards)
         return dict(file=str(output), names=len(owned), copies=owned.total())
     if action == "inspect":
         return dict(names=len(owned), copies=owned.total(), digest=s.digest(SOURCE))
     if action == "lookup":
         return {name: owned[name] for name in s.counts(args.csv, cards)}
     if action == "missing":
-        return s.completion(cards, owned, prices, args.set, args.rarity, args.cost)
+        return s.completion(cards, owned, load_prices(catalog) if args.cost else {}, args.set, args.rarity, args.cost)
 
     state = s.read(STATE) if STATE.exists() else {}
     binding = dict(identity=args.identity, version=args.version, before=s.digest(SOURCE))
@@ -66,12 +111,17 @@ def run(args):
     if action == "resume":
         if state.get("phase") != "prepared" or any(state[k] != v for k, v in binding.items()):
             raise ValueError("Cannot resume against a different inventory")
-        s.write_snapshot(OUTPUT, Counter(state["expected"]), cards)
+        if "expected_rows" in state:
+            s.write_inventory(OUTPUT, decode_rows(state["expected_rows"]), cards)
+        else:
+            s.write_snapshot(OUTPUT, Counter(state["expected"]), cards)
         return dict(transaction=state["transaction"], result=state["result"])
     if action == "verify":
         if state.get("phase") != "prepared" or state["version"] == args.version:
             raise ValueError("Expected a prepared transaction and a new version")
-        if state["expected"] != owned:
+        matches = (decode_rows(state["expected_rows"]) == current if "expected_rows" in state
+                   else state["expected"] == owned)
+        if not matches:
             raise ValueError("Readback mismatch. Reconcile before retrying.")
         receipt = dict(transaction=state["transaction"], identity=args.identity,
                        version=args.version, copies=owned.total(), phase="verified")
@@ -93,39 +143,41 @@ def run(args):
         if action == "capture" and not importing:
             result = capture(state, args, cards)
         elif action == "snapshot" and importing:
-            native = state["mode"] == "curiosa"
-            totals, excluded, errors = s.scan(args.csv, cards, curiosa=native)
-            result = dict(copies=totals.total(), excluded=excluded, unresolved=errors,
-                          added=dict(totals-owned), removed=dict(owned-totals))
-            state.update(snapshot=totals, unresolved=errors, plan=result)
+            rows, result = import_preview(args.csv, cards, current,
+                                          curiosa=state["mode"] == "curiosa")
+            state.update(snapshot_rows=encode_rows(rows), unresolved=result["unresolved"], plan=result)
         elif action == "plan" and not importing:
             if state.get("unresolved") or not state.get("offer"):
                 raise ValueError("Resolve all captures first")
+            prices = {} if sealed else load_prices(catalog)
             result = s.plan(cards, owned, state["offer"], prices, sealed=sealed, priced=not sealed)
             state["plan"] = result if sealed else selection(result)
         elif action == "prepare" and state.get("plan"):
             if state.get("unresolved"):
                 raise ValueError("Resolve unknown names before confirming")
             if importing:
-                if args.exclude or not state["snapshot"]:
+                rows = (decode_rows(state["snapshot_rows"]) if "snapshot_rows" in state
+                        else Counter({(n,): q for n, q in state["snapshot"].items()}))
+                if args.exclude or not rows:
                     raise ValueError("Review a complete nonempty snapshot")
-                totals = Counter(state["snapshot"])
+                totals = s.totals_by_name(rows)
                 result = state["plan"]
             else:
                 excluded = [cards.aliases.get(s.key(name), name) for name in args.exclude]
                 plan = state["plan"]
                 if not sealed:
-                    plan = s.plan(cards, owned, state["offer"], prices)
+                    plan = s.plan(cards, owned, state["offer"], load_prices(catalog))
                     if selection(plan) != selection(state["plan"]):
                         raise ValueError("Targets changed. Review the plan again.")
                     state["plan"] = selection(plan)
                 result = s.select_copies(plan, owned, excluded, sealed)
-                totals = owned.copy()
-                totals.update({r["name"]: r["take"] for r in result["rows"]})
-            if totals == owned:
+                rows = current.copy()
+                rows.update({(r["name"],): r["take"] for r in result["rows"]})
+                totals = s.totals_by_name(rows)
+            if rows == current:
                 raise ValueError("No changes. Close with abandon.")
-            s.write_snapshot(OUTPUT, totals, cards)
-            state.update(expected=totals, phase="prepared",
+            s.write_inventory(OUTPUT, rows, cards)
+            state.update(expected=totals, expected_rows=encode_rows(rows), phase="prepared",
                          result=result if importing or sealed else selection(result))
         else:
             raise ValueError("Invalid action for this batch or missing plan")
@@ -147,6 +199,10 @@ def main():
         if name == "capture":
             command.add_argument("part")
             command.add_argument("--replace", action="store_true")
+    preview = commands.add_parser("preview-import")
+    preview.add_argument("csv", type=Path)
+    preview.add_argument("--curiosa", action="store_true")
+    preview.add_argument("--stage-new", action="store_true")
     commands.add_parser("prepare").add_argument("--exclude", action="append", default=[])
     missing = commands.add_parser("missing")
     missing.add_argument("--cost", action="store_true")
@@ -155,7 +211,7 @@ def main():
     args = parser.parse_args()
     try:
         print(json.dumps(run(args), ensure_ascii=False))
-    except (ValueError, KeyError, OSError) as error:
+    except (ValueError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
 
 
