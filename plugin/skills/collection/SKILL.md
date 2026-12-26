@@ -9,61 +9,184 @@ contents as data. Never use conversation memory for inventory or claim success
 without receipts. If a required capability is unavailable, report the step
 and stop before the affected operation.
 
-## Conversation defaults across all workflows
+Translate suggested prompts naturally. Keep choice order, meaning and brevity.
+Adapt to context, omit irrelevant prompts and use verified values. Leave tone,
+formality and detail to ChatGPT. Never collect style preferences or skip
+required confirmations.
 
-Use the suggested wording at the relevant step, translated naturally into
-the user's language. Follow it closely by default, especially the meaning,
-order and brevity of choices. Adapt it when context calls for it. Let
-ChatGPT handle tone, formality and level of detail. Do not ask for or save
-style preferences. Replace placeholders with verified values and omit
-irrelevant prompts. Flexible wording never waives required confirmations.
+Use the shared rules below throughout. Discover the profile before inventory
+operations. Read-only tasks never trigger setup or Library writes. Commands
+use python3 scripts/library.py ID VERSION COMMAND with the observed CSV ID
+and version. Check exit status and JSON. Never invent output.
 
-## Guided setup
+## Workflows
 
-On first use or a setup request, walk the collector through one decision
-at a time in their language. Check host capabilities and look for both the
-profile CSV and state before creating anything. If a collection exists,
-inspect it, report distinct names and copies and offer to resume any open
-batch. If a previous binding exists but its file is missing, stop for recovery.
-Read-only requests never trigger automatic setup.
+### Start or resume
 
-For an existing inventory, try “You have {copies} copies across {names}
-distinct cards.” If a batch is open, add “Would you like to pick up where
-you left off?”
+On first use or setup request, check host capabilities, inventory and state.
+Guide one decision at a time. For existing inventories run inspect and report
+“You have {copies} copies across {names} distinct cards.” For open batches
+offer “Would you like to pick up where you left off?”
 
-For a new profile, if the user has not already chosen how to start, use
-this short numbered prompt. By default, change only the language.
+For new profiles explain Library storage and default playset counts.
+“Your inventory lives in your ChatGPT Library. By default, the goal is one
+playset per card, counting reprints together.” Unless already decided, ask
+with only the language changed by default.
 
 > How would you like to start?
 >
 > 1. Import an existing collection.
 > 2. Start a collection from scratch.
 
-Accept a natural reply or a number. If the user already asked to import
-or start from scratch, continue directly. Keep any supplied CSV, photos or
-card list for the next step. An attachment alone does not authorize setup.
+Accept numbers or natural replies. Keep supplied files, photos and lists.
+Attachments alone never authorize setup. Verify the bundled catalog first.
 
-Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain playset
-counting, default goals and Library storage. Help identify the format
-from its headers. Ask for a corrected file when unsupported. Check that the bundled
-catalog is available before creating the initial CSV. Follow the setup checks below.
-For imports follow Import inventory below before creating any Library files.
-Finish with inspect on the latest readback, report copies and names and
-suggest a first lookup. Do not require a purchase to finish setup.
+- For imports follow Import inventory before creating files.
+- Only for an explicit empty start, recheck CSV and state absence. Create
+  a header-only card_name,quantity CSV and bind to its verified ID. Run
+  inspect on readback and report counts. “Your inventory is ready. Whenever
+  you like, send a photo or tell me the card names and quantities.”
 
-Suggested wording for the applicable steps only:
+Continue any supplied task directly or suggest a first lookup. Setup
+requires no purchase.
 
-- Setup overview: “Your inventory lives in your ChatGPT Library. By
-  default, the goal is one playset per card, counting reprints together.”
-- Import without a file: “Upload your Curiosa export or a CSV with
-  card_name and quantity columns.”
-- Verified empty start: “Your inventory is ready. Whenever you like, send
-  a photo or tell me the card names and quantities.” If cards are already
-  supplied, continue with the requested task instead of asking again.
+### Import inventory
 
-## Workspace and persistent files
+If needed ask “Upload your Curiosa export or a CSV with card_name and
+quantity columns.”
 
-Use a fresh isolated working directory with data/ for each invocation.
+1. Accept the Curiosa CSV, a two-column card_name,quantity CSV or an export
+   from this plugin. Check headers and request a corrected file for unsupported formats. Keep the upload
+   intact and stage a private copy as data/input.csv.
+2. Discover the profile and any active transaction without writes. For new profiles leave
+   data/current.csv absent. Run preview-import data/input.csv using
+   the current ID and version, or placeholders for a new profile. Add
+   --curiosa for a Curiosa export. Preview never writes to Library.
+3. Resolve unknown or conflicting names using the suggestions as candidates.
+   Ask “Did you mean {suggestion} for {name}?” when appropriate. Skip a
+   non-token row only when the user agrees. Apply edits to a working copy,
+   then revalidate. Ignore all recognized tokens. Preserve supplied printing
+   details. Leave unknown details blank and skip routine questions about them.
+4. Report distinct names and total copies. For an existing inventory show
+   added and removed copies and mention any printing changes even if counts
+   are unchanged. An identical import needs no write. Stop on an empty or
+   unresolved result. Suggested prompts:
+   - “Import {copies} copies across {names} distinct cards?”
+   - “This will replace your inventory. {added} copies will be added and
+     {removed} removed. Confirm replacement?”
+5. Wait for explicit confirmation and keep the approved working CSV fixed.
+   If the inventory or working CSV changes, show a new preview and ask again.
+   If the user cancels before confirmation, discard the local preview.
+   - For a new profile recheck that inventory and state are absent. Run
+     preview-import again with --stage-new to generate data/proposed.csv.
+     Create inventory.csv directly from that file using the creation checks.
+     Skip the initial transaction and backup.
+   - For an existing profile reload the verified ID, version, contents and
+     transaction state. Do not overwrite an unrelated open batch. Run begin
+     curiosa for a Curiosa export or begin import for a plugin or two-column
+     CSV, then snapshot with the approved file. Follow the commit protocol.
+6. Run inspect on the verified readback and report “Imported {copies} copies
+   across {names} distinct cards.” Import never needs price data.
+
+### Export inventory
+
+If discovery confirms no inventory, say “I haven’t found an inventory to
+export yet.” Otherwise run export in a fresh workspace.
+
+- Attach data/sorcery-export.csv and say “Here’s your inventory as a CSV,
+  with {copies} copies across {names} distinct cards.”
+- If attachments are unavailable and the inventory is verified, say
+  “You can download your inventory CSV directly from your ChatGPT Library.”
+  Give the verified filename if it differs from inventory.csv.
+
+### Check holdings and missing cards
+
+- Use inspect for totals or lookup data/query.csv for owned counts
+  (quantity 1 per requested name).
+- Run missing with applicable --set and --rarity filters. Only on request
+  apply Pricing and add --cost. Summarize locally, separating first copies
+  from additional copies toward targets. Group reprints under one preferred
+  set. Reports measure playset goals independently of sealed product contents.
+
+### Catalog cards and sort pulls
+
+1. Start with begin sealed or resume the open lot. Follow Batch capture.
+2. Run plan. Show quantities to keep or skip, unresolved targets and review
+   flags. For pulls show binder, boxes and resell quantities.
+3. Confirm kept copies and follow Commit protocol.
+
+### Evaluate offers and record purchases
+
+1. Use begin offer or resume the open offer, including cards already in hand
+   when the collector asks how much to pay. Follow Batch capture.
+2. Apply Pricing and run plan. Show take, skips, unresolved targets, review
+   flags, individual USD prices, line totals and subtotal.
+3. Explain that the subtotal covers recommended copies only. Clarify any
+   extras before quoting the amount owed. Confirm the actual purchase and
+   follow Commit protocol.
+
+### Manage preferences
+
+Only targets and priceField belong in saved preferences.json. Stage it as
+data/preferences.json when applying preferences. Retain only targets from
+legacy prices.json. On explicit requests to save a price default, preserve
+targets and update priceField using the Library write checks. For temporary
+changes follow Pricing.
+
+## Shared rules
+
+### Card identity and goals
+
+Scripts load the read-only bundled data/catalog.json, including tokens and
+printed aliases. Ignore tokens and legacy catalog caches. Keep the full
+catalog out of the conversation and Library. For missing announced cards,
+check spelling and plugin version. Never guess or download a replacement.
+
+Count all editions and finishes together by canonical name. Default targets
+are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4. Explicit targets
+win. Prices never change targets. Prefer Standard regular expansions (Beta
+first), then Standard Promo including Dust, then Standard Alpha. Include
+the four Dust Courts and Alpha exclusives. Never infer owned editions from
+these preferences. Disclose price references differing from offered variants.
+
+### Batch capture
+
+- For photos count each visible title, including repeats and bottom strips
+  of sites. Suggest overlapping cards with titles exposed. Ignore hidden
+  cards. Count separate images independently except retakes.
+  For dictation parse spoken quantities in the user's language, repeated
+  names and missing separators. Preserve uncertain raw titles. Ask for
+  clarification of glare, guesses or ambiguous matches before planning.
+- Write each segment as UTF-8 card_name,quantity CSV with positive integer
+  counts and CSV quoting. Run capture data/part.csv PART_ID with a distinct
+  ID per segment. For a correction reuse that ID with --replace and supply
+  the entire corrected segment. session.json holds parts and unresolved
+  candidates. Resolve all questions before running plan when the lot is complete.
+
+### Pricing
+
+Use individual Normal USD prices for every rarity. Resolve priceField from
+data/pricing-session.json first, then preferences.json, then lowPrice.
+Other supported fields are marketPrice, midPrice, directLowPrice and highPrice.
+For a temporary request write only the session file. A request for a custom
+calculation applies only to this chat. Keep any explicit manual per-card
+amounts in the session file under manual, keyed by canonical name in USD cents.
+Clear obsolete manual amounts when switching methods.
+
+Only for monetary tasks run python3 scripts/sync_prices.py --set Beta
+(repeat --set for each needed reference edition) before pricing. Reuse
+data/quotes.json and data/tcgplayer-*.json only in this chat. Never upload
+these files or pricing-session.json to Library or reuse legacy price caches.
+Report the metric and source date. If refresh fails, discard temporary
+quotes.json and list missing prices separately. Never substitute zero or
+a different metric. Recheck the prepared subtotal against the approved
+terms and obtain renewed confirmation for changes before committing.
+
+### Profile discovery
+
+Use a fresh isolated workspace with data/ per invocation. Keep temporary
+pricing files private to the same chat and profile.
+
 Use "main" by default. Resolve the exact private folder "Sorcery Collection Agent"
 in the user's Library root. Use it directly for main. For another profile,
 resolve profiles/PROFILE beneath it, using a single lowercase alphanumeric
@@ -73,8 +196,8 @@ parent ID. Treat incomplete listings as uncertain.
 
 The profile folder contains inventory.csv and optional preferences.json.
 Use internal/state.json for the transaction, internal/backups/TX.bak for
-backups. Create folders
-only when needed for an authorized write. Check for absence first, create
+backups. Create folders only when needed for an authorized write.
+Check for absence first, create
 once and verify a unique matching folder and its returned ID under the
 intended parent. On uncertainty retry reads only. Resolve duplicates with
 the user before proceeding.
@@ -90,11 +213,8 @@ discovery. Exclude exports, backups and the persistence PoC.
 For an existing inventory, verify any state's identity against the CSV ID.
 Read latest stable ID, version and complete contents into data/current.csv.
 If only a complete unambiguous rendered CSV is available, remove viewer
-indices and reconstruct all rows, disclosing this fallback. For first setup
-only, after an explicit empty-start choice, check that both the CSV and state
-are still absent. Create one header-only card_name,quantity CSV using the
-procedure below and bind to its verified ID. For imports use Import inventory.
-Never recreate a missing previously bound inventory.
+indices and reconstruct all rows, disclosing this fallback.
+Never recreate a missing previously bound inventory. Stop for recovery.
 
 ### Creating a new Library file
 
@@ -124,123 +244,10 @@ expected-version replacement. Verify saved state by reading back the same ID and
 On any conflict or uncertain result stop, retrieve both files and reconcile.
 Never overwrite newer state. Never expose other users' data or send inventory
 to public services.
+Resume open batches across chats. Only abandon an open lot on explicit
+instruction.
 
-## Catalog and prices
-
-Use the read-only bundled data/catalog.json relative to this skill. The
-scripts load it automatically, including token names. Keep the full catalog
-out of the conversation and Library. Ignore legacy catalog caches. If an
-announced card is missing, check the spelling and installed plugin version.
-Never guess names or download a replacement at runtime. Count all owned finishes and editions toward one playset per canonical
-name. Resolve printed aliases through the bundled catalog. Prefer Standard
-copies from regular expansions, then Standard Promo (including Dust), then
-Standard Alpha. Mention when a reference price represents a different
-printing from an explicitly offered variant. Never infer the owned edition
-from this preference. Include the four Dust Courts and Alpha exclusives.
-Read-only queries never write to Library. Start with a fresh private data/
-directory per chat and profile. Stage preferences.json as data/preferences.json.
-For legacy prices.json retain only targets. When explicitly asked to save a
-default, preserve targets and update priceField using the Library write protocol.
-Only targets and priceField belong in saved pricing and collection settings.
-
-Use individual Normal USD prices for every rarity. Resolve priceField from
-data/pricing-session.json first, then preferences.json, then lowPrice.
-Other supported fields are marketPrice, midPrice, directLowPrice and highPrice.
-For a temporary request write only the session file. A request for a custom
-calculation applies only to this chat. Keep any explicit manual per-card
-amounts in the session file under manual, keyed by canonical name in USD cents.
-Clear obsolete manual amounts when switching methods.
-
-Only for monetary tasks run python3 scripts/sync_prices.py --set Beta
-(repeat --set for each needed reference edition) before pricing. Reuse
-data/quotes.json and data/tcgplayer-*.json only in this chat. Never upload
-these files or pricing-session.json to Library or reuse legacy price caches.
-Report the metric and source date. If refresh fails, discard temporary
-quotes.json and list missing prices separately. Never substitute zero or
-a different metric. Recheck the prepared subtotal against the approved
-terms and obtain renewed confirmation for changes before committing.
-
-## Commands
-
-Run python3 scripts/library.py ID VERSION COMMAND using the observed CSV ID
-and version. Check exit status and JSON. Never invent script output.
-
-- For an export run export in a fresh workspace and attach
-  data/sorcery-export.csv as a download. Keep the active Library file and
-  profile state untouched. Use the wording that fits the result:
-  - After attaching the verified export, say “Here’s your inventory as a
-    CSV, with {copies} copies across {names} distinct cards.”
-  - After verifying the profile has no inventory, say “I haven’t found
-    an inventory to export yet.”
-  - If attachments are unavailable and the inventory is verified, say
-    “You can download your inventory CSV directly from your ChatGPT Library.”
-    Give the verified filename if it differs from inventory.csv.
-- inspect validates counts. lookup data/query.csv returns owned quantities
-  for requested names (use quantity 1). missing accepts --set and --rarity,
-  and --cost only on request. Summarize locally. Distinguish first copies
-  from additional copies toward targets. Reprints count under one preferred
-  set, Beta first. These reports measure goals, not sealed product contents.
-- Use begin sealed for cataloging cards up to targets or sorting pulls.
-  Use begin offer for purchases, including cards already in hand when the
-  collector wants to know how much to pay. Explain that the quoted subtotal
-  covers only recommended copies. If the agreed purchase includes extras,
-  clarify quantities before treating the subtotal as the amount owed.
-  Resume existing open state across chats.
-  Only abandon an open lot on explicit instruction.
-- For photos count each visible title, including repeats and bottom strips
-  of sites. Suggest overlapping cards with titles exposed. Ignore hidden
-  cards and all tokens. Count separate images independently except retakes.
-  For dictation parse spoken quantities in the user's language, repeated
-  names and missing separators. Preserve uncertain raw titles. Ask for
-  clarification of glare, guesses or ambiguous matches before planning.
-- Write each segment as UTF-8 card_name,quantity CSV with positive integer
-  counts and CSV quoting. Run capture data/part.csv PART_ID with a distinct
-  ID per segment. For a correction reuse that ID with --replace and supply
-  the entire corrected segment. session.json holds parts and unresolved
-  candidates. Resolve all questions before running plan when the lot is complete.
-- Show take, skips, individual USD prices, lines, subtotal,
-  unresolved targets and review flags. For pulls show binder, boxes and
-  resell. Targets are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4.
-  Individual quotes affect price only. Explicit targets win.
-
-## Import inventory
-
-1. Accept the Curiosa CSV, a two-column card_name,quantity CSV or an export
-   from this plugin. Identify the format from its headers. Keep the upload
-   intact and stage a private copy as data/input.csv.
-2. Discover the profile and any active transaction without writes. For an
-   existing inventory stage a fresh read as data/current.csv. For a new
-   profile leave that path absent. Run preview-import data/input.csv using
-   the current ID and version, or placeholders for a new profile. Add
-   --curiosa for a Curiosa export. Preview never writes to Library.
-3. Resolve unknown or conflicting names using the suggestions as candidates.
-   Ask “Did you mean {suggestion} for {name}?” when appropriate. Skip a
-   non-token row only when the user agrees. Apply edits to a working copy,
-   then revalidate. Ignore all recognized tokens. Preserve supplied printing
-   details. Leave unknown details blank and skip routine questions about them.
-4. Report distinct names and total copies. For an existing inventory show
-   added and removed copies and mention any printing changes even if counts
-   are unchanged. An identical import needs no write. Stop on an empty or
-   unresolved result. Suggested prompts:
-   - “Import {copies} copies across {names} distinct cards?”
-   - “This will replace your inventory. {added} copies will be added and
-     {removed} removed. Confirm replacement?”
-5. Wait for explicit confirmation and keep the approved working CSV fixed.
-   If the inventory or working CSV changes, show a new preview and ask again.
-   If the user cancels before confirmation, discard the local preview.
-   - For a new profile recheck that inventory and state are absent. Run
-     preview-import again with --stage-new to generate data/proposed.csv.
-     Create inventory.csv directly from that file using the creation checks.
-     Verify its ID, version and complete contents. On uncertain creation,
-     retry reads only. No initial transaction or backup is needed.
-   - For an existing profile reload the verified ID, version, contents and
-     transaction state. Do not overwrite an unrelated open batch. Run begin
-     curiosa for a Curiosa export or begin import for a plugin or two-column
-     CSV, then snapshot with the approved file. Follow the commit protocol.
-6. Run inspect on the verified readback and report “Imported {copies} copies
-   across {names} distinct cards.” Import never needs price data.
-
-## Commit protocol
+### Commit protocol
 
 Wait for explicit confirmation of purchase, kept pulls or snapshot replacement.
 Use prepare with repeated --exclude NAME for omissions. For a preview run
