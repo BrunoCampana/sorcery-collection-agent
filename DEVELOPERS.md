@@ -80,6 +80,27 @@ card_name and a positive integer quantity. CSV is portable and auditable,
 but loses printing, finish, condition and provenance. Curiosa imports replace
 counts after review. External account linking and automatic mirrors are deferred.
 
+The host resolves the private Library folder by name and parent ID on each
+visit. The default profile uses the following layout. Additional profiles
+repeat the same layout under `profiles/<slug>/` inside this folder.
+
+```text
+Sorcery Collection Agent/
+├── inventory.csv
+├── preferences.json
+└── internal/
+    ├── state.json
+    ├── backups/<transaction>.bak
+    └── cache/
+```
+
+Create optional files and folders on demand. The skill stages inventory,
+preferences and state as current.csv, prices.json and session.json in the
+temporary data/ directory. The bundled catalog stays in the plugin.
+Read-only discovery never creates folders. Existing root-level
+`sorcery-<profile>.csv` inventories retain their IDs and legacy state paths.
+Reconcile duplicate layouts or orphaned state before writing.
+
 ### ADR 4 — Name-based policy
 
 Canonical names unify reprints. Prefer Beta, then the configured set order.

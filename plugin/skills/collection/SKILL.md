@@ -32,9 +32,30 @@ suggest a first lookup. Do not require a purchase to finish setup.
 ## Workspace and persistent files
 
 Use a fresh isolated working directory with data/ for each invocation.
-Use the default profile "main" unless the user selects another simple slug.
-Find exactly one native Library file named sorcery-PROFILE.csv. Exclude
-backups, exports and the persistence PoC. Resolve duplicates with the user.
+Use "main" by default. Resolve the exact private folder "Sorcery Collection Agent"
+in the user's Library root. Use it directly for main. For another profile,
+resolve profiles/PROFILE beneath it, using a single lowercase alphanumeric
+slug with optional internal hyphens. Resolve each path component by exact
+name and parent ID. Scope all file lookups and creation to the verified
+parent ID. Treat incomplete listings as uncertain.
+
+The profile folder contains inventory.csv and optional preferences.json.
+Use internal/state.json for the transaction, internal/backups/TX.bak for
+backups and internal/cache/ for persisted price caches. Create folders
+only when needed for an authorized write. Check for absence first, create
+once and verify a unique matching folder and its returned ID under the
+intended parent. On uncertainty retry reads only. Resolve duplicates with
+the user before proceeding.
+
+Also check the Library root for the exact legacy sorcery-PROFILE.csv and
+sorcery-PROFILE-state.json before setup or resuming. If only a legacy
+inventory exists, continue using its original ID and legacy state location.
+Keep legacy backups named sorcery-PROFILE-TX.bak. If both layouts contain
+inventory or state for the same profile, or state lacks its inventory,
+stop and reconcile. Never copy, move or replace a legacy profile during
+discovery. Exclude exports, backups and the persistence PoC.
+
+For an existing inventory, verify any state's identity against the CSV ID.
 Read latest stable ID, version and complete contents into data/current.csv.
 If only a complete unambiguous rendered CSV is available, remove viewer
 indices and reconstruct all rows, disclosing this fallback. For first setup
@@ -49,12 +70,12 @@ Never recreate a missing previously bound inventory.
 Ordinary Library create is sufficient. Conditional creation is optional.
 Use one setup session per profile. For the initial CSV, state, cache or backup:
 
-1. Immediately before creating, search all results for the exact filename.
+1. Immediately before creating, search the selected parent for the exact filename.
    Proceed only on a successful search with zero matches. If a file appeared,
    reload and reconcile it instead of creating another or overwriting it.
-2. Create once using the host's normal new-file operation. Record the
+2. Create once inside that parent using the host's new-file operation. Record the
    returned stable ID and version. Never use an overwrite-by-name operation.
-3. Search again. Require exactly one exact match with that ID. Read it
+3. Search that parent again. Require exactly one exact match with that ID. Read it
    back by ID and check its version and complete contents against the intended
    file. For the initial CSV verify the header and zero rows. For state check
    the inventory binding and transaction ID as well.
@@ -64,7 +85,7 @@ Use one setup session per profile. For the initial CSV, state, cache or backup:
 
 ### Existing files and batch state
 
-For mutations retrieve the unique latest sorcery-PROFILE-state.json as
+For mutations retrieve the selected profile's latest state file as
 data/session.json. Check identity against current.csv. Only begin may start
 without state, after verified absence. For the first state file use the
 creation procedure above. For every subsequent state mutation use
@@ -82,7 +103,8 @@ announced card is missing, check the spelling and installed plugin version.
 Never guess names or download a replacement at runtime. Treat Promo and
 Dust printings as reference data outside regular collection goals.
 Read-only queries never write to Library. For optional canonical overrides
-load the profile's prices.json into data/ (targets, flagged, low and averages
+stage preferences.json (legacy profile's prices.json) as data/prices.json
+(targets, flagged, low and averages
 in integer USD cents). Flag individual Exceptionals only by explicit request.
 For pricing use a private cached data/quotes.json matching the bundled
 catalogVersion. Refresh missing, legacy or mismatched quotes with python3
@@ -138,7 +160,7 @@ Wait for explicit confirmation of purchase, kept pulls or snapshot replacement.
 Use prepare with repeated --exclude NAME for omissions. For a preview run
 on a disposable copy and discard its state. For the confirmed run start
 with fresh current.csv and session.json. Persist prepared state first and
-verify transaction ID. Save the exact original as sorcery-PROFILE-TX.bak
+verify transaction ID. Save the exact original at the profile's backup path
 using the transaction ID and check its contents. Recheck current identity,
 version and prepared state. Replace the same CSV ID with data/proposed.csv
 using the original expected version. Never create a second inventory.
