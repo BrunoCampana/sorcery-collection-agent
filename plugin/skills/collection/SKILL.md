@@ -167,8 +167,14 @@ and version. Check exit status and JSON. Never invent script output.
 
 - For an export run export in a fresh workspace and attach
   data/sorcery-export.csv as a download. Keep the active Library file and
-  profile state untouched. If attachments are unavailable,
-  direct the user to download the verified profile CSV from Library.
+  profile state untouched. Use the wording that fits the result:
+  - After attaching the verified export, say “Here’s your inventory as a
+    CSV, with {copies} copies across {names} distinct cards.”
+  - After verifying the profile has no inventory, say “I haven’t found
+    an inventory to export yet.”
+  - If attachments are unavailable and the inventory is verified, say
+    “You can download your inventory CSV directly from your ChatGPT Library.”
+    Give the verified filename if it differs from inventory.csv.
 - inspect validates counts. lookup data/query.csv returns owned quantities
   for requested names (use quantity 1). missing accepts --set and --rarity,
   and --cost only on request. Summarize locally. Distinguish first copies
