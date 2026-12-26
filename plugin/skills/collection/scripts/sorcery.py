@@ -207,17 +207,28 @@ def price_field(preferences, session):
     return field
 
 
+def rarity_targets(preferences):
+    overrides = preferences.get("rarityTargets", {})
+    if not isinstance(overrides, dict):
+        raise ValueError("rarityTargets must be an object")
+    for rarity, qty in overrides.items():
+        if rarity not in TARGET:
+            raise ValueError(f"Unknown rarity: {rarity}")
+        amount(qty, rarity)
+    return TARGET | overrides
+
+
 def pricing(*, priced=True):
     def optional(name):
         path = DATA / name
         return read(path) if path.exists() else {}
 
     preferences = optional("preferences.json")
-    targets = preferences.get("targets", {})
+    goals = dict(targets=preferences.get("targets", {}), rarityTargets=rarity_targets(preferences))
     if not priced:
-        return dict(targets=targets)
+        return goals
     session = optional("pricing-session.json")
-    return dict(targets=targets,
+    return dict(**goals,
                 priceField=price_field(preferences, session),
                 manual=session.get("manual", {}))
 
@@ -251,6 +262,7 @@ def price_lookup(cards, requested, prices):
 
 def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
     rows = []
+    defaults = rarity_targets(prices)
     cache = prices.get("_cache", {})
     stale = False
     if cache.get("stamp"):
@@ -262,7 +274,7 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
         edition, rarity = cards[name]
         have = owned.get(name, 0)
         override = prices.get("targets", {}).get(name)
-        target = TARGET[rarity] if override is None else amount(override, name)
+        target = defaults[rarity] if override is None else amount(override, name)
         cents = None
         from_cache = False
         source = "manual"

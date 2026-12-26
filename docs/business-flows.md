@@ -87,7 +87,7 @@ printing rows remain separately recorded when known. Default targets are:
 | Exceptional | 3 |
 | Ordinary | 4 |
 
-Explicit personal targets override defaults; zero means the identity is not a
+Card targets override profile rarity targets, which override defaults. Zero means the identity is not a
 collection goal. They do not constrain what the collector may actually own.
 Reference editions prefer Standard printings in this order: Beta, Arthurian
 Legends, Dragonlord, Gothic, Frost Mage Vs. Lavamancer, Promo, Alpha. If no
@@ -447,7 +447,7 @@ rejects empty snapshots.
 
 ### 1. Objective
 
-Let the collector modify personal per-card copy targets and the default TCGplayer
+Let the collector modify personal copy targets by rarity or card and the default TCGplayer
 price indicator, or temporarily override the indicator for the current chat.
 
 ### 2. Happy path
@@ -488,13 +488,14 @@ requested preference without affecting actual holdings.
 and verify one saved change before the next. For example:
 
 ```sh
+python3 scripts/library.py - - preferences --rarity-target Ordinary 5 --rarity-target Exceptional 4
 python3 scripts/library.py - - preferences --target Fireball 4
 python3 scripts/library.py - - preferences --price marketPrice
 ```
 
 Each command validates the proposal and returns `changed`, `proposed`, output
 path and prior digest when changed; `data/proposed-preferences.json` is staged,
-not uploaded automatically. Supported resets: `--reset-target NAME`,
+not uploaded automatically. Supported resets include `--reset-target NAME`, `--reset-rarity-target RARITY`,
 `--reset-price`, `--reset-all`. Names and supported printed aliases resolve to
 canonical names. Validate nonnegative integer targets and supported fields.
 
@@ -540,8 +541,8 @@ copy targets; targets never delete or block actual holdings.
 Reject unknown names, negative/fractional targets and invalid fields. Reconcile
 concurrent saved preferences changes rather than overwriting them. Session-only
 manual price amounts must not be reused after an unrelated method switch. There
-is no saved preference for sets, rarity groups, finish goals or general pricing
-formulas; targets are per identity.
+is no saved preference for sets, finish goals or general pricing
+formulas. `rarityTargets` applies to current and future cards unless a card has its own target.
 
 ### 7. Current implementation assessment
 
@@ -550,7 +551,7 @@ formulas; targets are per identity.
 | Saved targets and price indicator; resets | Implemented | Validated proposal and readback. |
 | Temporary price indicator | Implemented | Scoped to session. |
 | Retrieve saved preferences for every dependent flow | Partial | Explicit in preferences and Flow 08, not consistently prescribed elsewhere. |
-| Broader collection goal or manual pricing policies | Future | Per-name targets and temporary manual values are the current scope. |
+| Broader collection goal or manual pricing policies | Future | Per-name and rarity targets and temporary manual values are the current scope. |
 
 ## Flow 05 — Catalog owned cards
 
@@ -760,7 +761,7 @@ concurrent inventory changes follow the shared rules.
 | --- | --- | --- |
 | Binder, boxes and spare recommendation | Implemented | Quantity-based and tested. |
 | User override and recording surplus | Implemented | Exact confirmed selection. |
-| Saved targets | Partial | Python reads staged preferences; host staging should be explicit. |
+| Saved targets | Implemented | Stage profile preferences before sorting. |
 | Variant-specific retention or physical location tracking | Future | Not part of the current goal model. |
 
 ## Flow 07 — Correct or remove cards
@@ -1029,7 +1030,7 @@ separate confirmation in Flow 10.
 agent asks for photos, names or quantities only if they have not been supplied.
 
 **Developer.** Discover verified inventory and state, recover the saved preferences
-needed for recommendations (staging is not yet uniformly explicit in this flow)
+needed for recommendations
 and run `library.py ID VERSION begin offer` or resume a matching open offer.
 This binds the batch to the current inventory and leaves inventory unchanged.
 Although evaluation does not modify inventory, the offer state is persisted to
@@ -1550,7 +1551,7 @@ sets must not imply individual printing-based goals.
 | Optional price estimates and partial subtotal | Implemented | Tested with simulated prices. |
 | Identify missing first-copy identities | Implemented | `owned == 0` in report; skill prescribes separation. |
 | Estimate first copies only | Partial | Needs intentional quantities rather than playset subtotal. |
-| Retrieve preferences before report | Partial | Explicit staging clarification recommended. |
+| Retrieve preferences before report | Implemented | Stage profile preferences before reporting. |
 | Advanced filters, physical-set/variant goals | Future | Additional product decisions and data required. |
 
 Review recommendation (not implemented): make saved preference retrieval explicit

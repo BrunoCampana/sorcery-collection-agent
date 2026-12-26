@@ -244,6 +244,50 @@ class PluginTests(unittest.TestCase):
         self.assertNotIn("subtotal_cents", counts)
         self.assertEqual(priced["total_cents"], 33)
 
+    def test_rarity_goals_across_catalog_updates_and_workflows(self):
+        self.current.write_text("card_name,quantity\n")
+        prefs = self.data / "preferences.json"
+        prefs.write_text('{"targets":{"A":0},"priceField":"marketPrice"}')
+        args = ("--rarity-target", "Ordinary", "5", "--rarity-target", "Exceptional", "4")
+        proposal = self.invoke("preferences", *args)["proposed"]
+        self.assertEqual(proposal, {"targets": {"A": 0}, "priceField": "marketPrice",
+                                    "rarityTargets": {"Ordinary": 5, "Exceptional": 4}})
+        prefs.write_bytes((self.data / "proposed-preferences.json").read_bytes())
+        self.assertTrue(self.invoke("preferences", "--verify")["verified"])
+        self.assertFalse(self.invoke("preferences", *args)["changed"])
+        self.set_cards({"A": ["Beta", "Ordinary"], "C": ["Gothic", "Ordinary"],
+                        "D": ["Gothic", "Exceptional"]})
+        self.part.write_text("card_name,quantity\nA,6\nC,6\nD,6\n")
+        for flags in ([], ["--cost"]):
+            groups = self.invoke("missing", *flags)["groups"]
+            self.assertNotIn("Beta", groups)
+            self.assertEqual(groups["Gothic"]["Ordinary"]["copies"], 5)
+            self.assertEqual(groups["Gothic"]["Exceptional"]["copies"], 4)
+        for mode in ("sealed", "offer"):
+            self.invoke("begin", mode)
+            self.invoke("capture", self.part, "1")
+            rows = {r["name"]: r for r in self.invoke("plan")["result"]["rows"]}
+            self.assertEqual([rows[n]["take"] for n in "ACD"], [0, 5, 4])
+            if mode == "sealed":
+                for n, boxes in [("C", 4), ("D", 3)]:
+                    self.assertEqual((rows[n]["binder"], rows[n]["boxes"]), (1, boxes))
+            self.invoke("abandon")
+
+    def test_rarity_validation_and_reset(self):
+        for rarity, qty in [("Token", "1"), ("Elite", "-1"), ("Unique", "1.5")]:
+            self.invoke("preferences", "--rarity-target", rarity, qty, fail=True)
+        self.invoke("preferences", "--rarity-target", "Elite", "3",
+                    "--rarity-target", "Elite", "4", fail=True)
+        prefs = self.data / "preferences.json"
+        prefs.write_text('{"rarityTargets":{"Elite":0,"Ordinary":5}}')
+        self.assertEqual(self.invoke("preferences")["effective_rarity_targets"]["Elite"], 0)
+        self.assertEqual(self.invoke("preferences", "--reset-rarity-target", "Elite")["proposed"],
+                         {"rarityTargets": {"Ordinary": 5}})
+        self.assertEqual(self.invoke("preferences", "--reset-rarity-target", "Elite",
+                                     "--reset-rarity-target", "Ordinary")["proposed"], {})
+        prefs.write_text('{"rarityTargets":{"Elite":true}}')
+        self.invoke("missing", fail=True)
+
     def test_manage_saved_preferences_and_verify_readback(self):
         prefs = self.data / "preferences.json"
         proposed = self.data / "proposed-preferences.json"

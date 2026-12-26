@@ -156,7 +156,7 @@ printings in the configured expansion order, then Promo and finally Alpha. If no
 printing exists, use the same set order across available finishes. This
 stable priority approximates accessibility without polling market listings.
 Include all exclusive identities. A default playset is one Avatar or Unique,
-two Elites, three Exceptionals or four Ordinaries. Per-name overrides win.
+two Elites, three Exceptionals or four Ordinaries. Per-name targets override profile rarity targets, which override the defaults.
 Price selection never changes copy targets.
 
 ### ADR 5 — One active batch and recoverable writes
@@ -179,8 +179,8 @@ totals. Quantities come from the query CSV, not owned counts or targets.
 Only fresh reference-printing market quotes are used; specific editions,
 foil prices and manual offer estimates are outside this lookup.
 
-The profile supports optional per-card targets and a single TCGplayer field,
-for example `{"targets":{"Fireball":3},"priceField":"marketPrice"}`.
+The profile supports optional per-card and rarity targets and a single TCGplayer field,
+for example `{"rarityTargets":{"Ordinary":5,"Exceptional":4},"targets":{"Fireball":3},"priceField":"marketPrice"}`.
 Resolve `priceField` from temporary `pricing-session.json`, then
 `preferences.json`, then `lowPrice`. See `PRICE_FIELDS` in sorcery.py.
 Session-only custom calculations cannot become profile settings.

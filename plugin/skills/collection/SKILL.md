@@ -273,10 +273,16 @@ the current UTC date.
    conversation or save it as your default?” Use preferences --session-price
    FIELD or --reset-session-price for this conversation. These operations
    never write to Library. Temporary changes apply only to the price field.
-3. On explicit save or reset requests, run preferences with --target NAME
+3. For a saved target by rarity, use one preferences command, for example
+   preferences --rarity-target Ordinary 5 --rarity-target Exceptional 4
+   for one binder copy plus a playable set of each. Use total copies per name.
+   Repeat --reset-rarity-target RARITY to restore built-in defaults.
+   Apply these rules to future cards too. Never enumerate individual cards.
+   Show effective_rarity_targets and mention any per-card exceptions.
+   For other explicit save or reset requests, run preferences with --target NAME
    QUANTITY, --reset-target NAME, --price FIELD, --reset-price, or --reset-all
-   for all saved settings. Zero means no copies wanted. Removing a target
-   restores the rarity default. The command validates the proposal and
+   for all saved settings. Zero means no copies wanted. Removing a card target
+   restores the effective rarity target. The command validates the proposal and
    writes data/proposed-preferences.json only when settings change.
 4. Recheck the observed preferences ID, version and prior contents or
    verified absence. Reconcile concurrent changes before proceeding. Create
@@ -285,7 +291,7 @@ the current UTC date.
    data/preferences.json. Check its ID and returned version and run
    preferences --verify against the proposal before reporting success.
    If the write is uncertain, retry reads only. Try “Saved {setting} for this
-   profile” or “{card} is back to its default target of {copies} copies.”
+   profile” or “{card} is back to its effective rarity target of {copies} copies.”
    If a price override is active, mention that it still applies in this chat.
 
 ## Shared rules
@@ -298,8 +304,11 @@ conversation and Library. For missing announced cards,
 check spelling and plugin version. Never guess or download a replacement.
 
 Count all editions and finishes together by canonical name. Default targets
-are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4. Explicit targets
-win. Prices never change targets. Prefer Standard regular expansions (Beta
+are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4. A card target overrides its profile rarity target, which overrides the default.
+Before missing reports, sealed sorting and offer planning, including resumed
+batches, stage the latest profile preferences.json as data/preferences.json
+or clear stale local preferences on verified absence. Replan open batches
+after goal changes before confirming a selection. Prices never change targets. Prefer Standard regular expansions (Beta
 first), then Standard Promo including Dust, then Standard Alpha. Include
 the four Dust Courts and Alpha exclusives. Never infer owned editions from
 these preferences. Disclose price references differing from offered variants.

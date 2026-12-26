@@ -63,7 +63,7 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 - **Goals.** By default, the agent aims for one playset of every card. That means one Avatar or Unique, two Elites, three Exceptionals and four Ordinaries per name.
 - **Editions.** The agent prefers regular sets for purchases, includes exclusive promos such as the Dust Courts and uses Alpha when it’s the only standard printing.
 - **Prices.** The agent checks each card individually in USD using TCGplayer Low by default. It lists missing prices separately.
-- **Preferences.** Ask “Use Market for this chat” or “Make Market my default.” You can also set a custom copy target for any card.
+- **Preferences.** Ask “Use Market for this chat” or “Make Market my default.” Set targets by rarity or card. Try “Save a target of five copies per Ordinary and four per Exceptional so I can keep one in my binder.” Individual card targets take priority.
 - **Updates.** The agent handles one batch at a time. It asks for confirmation before updating your inventory, backs up the previous counts and verifies the new ones.
 - **Data sources.** The agent uses the [official Sorcery API](https://api.sorcerytcg.com/api/cards) for the card catalog and [TCGCSV](https://tcgcsv.com/docs) for daily TCGplayer prices.
 

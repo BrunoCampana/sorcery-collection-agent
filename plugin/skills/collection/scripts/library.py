@@ -158,8 +158,9 @@ def purchase_result(cards, owned, bought, catalog, agreed):
 
 
 def validate_preferences(prefs, cards):
-    if not isinstance(prefs, dict) or set(prefs) - {"targets", "priceField"}:
-        raise ValueError("Preferences must contain only targets and priceField")
+    if not isinstance(prefs, dict) or set(prefs) - {"targets", "rarityTargets", "priceField"}:
+        raise ValueError("Preferences must contain only targets, rarityTargets and priceField")
+    s.rarity_targets(prefs)
     targets = prefs.get("targets", {})
     if not isinstance(targets, dict):
         raise ValueError("Targets must be an object keyed by canonical card name")
@@ -188,7 +189,8 @@ def manage_preferences(args, cards):
         if s.price_field(saved, session) != previous_field:
             session.pop("manual", None)
         s.save(SESSION_PRICING, session)
-    elif args.target or args.reset_target or args.price or args.reset_price or args.reset_all:
+    elif (args.target or args.reset_target or args.rarity_target or args.reset_rarity_target
+          or args.price or args.reset_price or args.reset_all):
         proposed = saved.copy()
         if args.target or args.reset_target:
             names = {s.key(name): name for name in cards}
@@ -206,6 +208,20 @@ def manage_preferences(args, cards):
                 proposed["targets"] = targets
             else:
                 proposed.pop("targets", None)
+        elif args.rarity_target or args.reset_rarity_target:
+            overrides = proposed.get("rarityTargets", {}).copy()
+            seen = set()
+            for rarity, qty in args.rarity_target or []:
+                if rarity in seen:
+                    raise ValueError(f"Duplicate rarity: {rarity}")
+                seen.add(rarity)
+                overrides[rarity] = s.amount(int(qty), rarity)
+            for rarity in args.reset_rarity_target or []:
+                overrides.pop(rarity, None)
+            if overrides:
+                proposed["rarityTargets"] = overrides
+            else:
+                proposed.pop("rarityTargets", None)
         elif args.price:
             proposed["priceField"] = args.price
         elif args.reset_price:
@@ -220,6 +236,7 @@ def manage_preferences(args, cards):
                     before=s.digest(PREFERENCES))
 
     return dict(saved=saved, default_targets=s.TARGET,
+                effective_rarity_targets=s.rarity_targets(saved),
                 saved_price_field=s.price_field(saved, {}),
                 session_price_field=session.get("priceField"),
                 effective_price_field=s.price_field(saved, session))
@@ -402,6 +419,8 @@ def main():
     edit = prefs.add_mutually_exclusive_group()
     edit.add_argument("--target", nargs=2, metavar=("NAME", "QUANTITY"))
     edit.add_argument("--reset-target", metavar="NAME")
+    edit.add_argument("--rarity-target", nargs=2, action="append", metavar=("RARITY", "QUANTITY"))
+    edit.add_argument("--reset-rarity-target", action="append", choices=s.TARGET)
     edit.add_argument("--price", choices=s.PRICE_FIELDS)
     edit.add_argument("--reset-price", action="store_true")
     edit.add_argument("--reset-all", action="store_true")
