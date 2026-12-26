@@ -34,6 +34,19 @@ Publish the tested ZIP as an asset on the matching GitHub tag. GitHub's
 automatic source archives lack the assembled plugin layout. Keep all
 personal data, photos, credentials and downloaded datasets out of Git.
 
+## Troubleshooting in ChatGPT
+
+Send `/sorcery-debug on` as a standalone message in the plugin conversation.
+Then reproduce the issue or ask which checks actually ran. Use
+`/sorcery-debug status` to check the mode and `/sorcery-debug off` to leave it.
+Each chat starts with diagnostics off. These text controls are interpreted
+by the skill and do not register native ChatGPT commands. Anyone can request
+sanitized diagnostics. No extra privileges or persistent logging are involved.
+
+Run the [conversational acceptance checks](docs/import-acceptance.md) in the
+target host. The skill cannot enforce a programmatic filter on model output
+or control host-rendered tool activity.
+
 ## Architecture
 
 The [collection skill](plugin/skills/collection/SKILL.md) directs the host.

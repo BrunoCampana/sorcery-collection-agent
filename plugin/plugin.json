@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sorcery-collection-agent",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "license": "MIT",
   "author": {"name": "Bruno Campana"},
   "description": "Manage regular Sorcery cards from photos, dictated lists and CSV snapshots.",
