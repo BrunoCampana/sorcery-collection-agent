@@ -18,15 +18,16 @@ def capture(state, args, cards):
     if args.replace != (args.part in parts):
         raise ValueError("Use a new part ID or explicitly replace an existing part")
     parts[args.part] = args.csv.read_text(encoding="utf-8-sig")
-    totals = Counter()
+    rows = Counter()
     unknown = []
     for part, content in parts.items():
         path = Path("data/fragment.csv")
         s.atomic(path, content.encode())
-        counts, _, errors = s.scan(path, cards)
-        totals.update(counts)
+        segment, _, errors = s.scan_inventory(path, cards)
+        rows.update(segment)
         unknown.extend(dict(item, part=part) for item in errors)
-    state.update(offer=totals, unresolved=unknown)
+    totals = s.totals_by_name(rows)
+    state.update(offer=totals, captured_rows=encode_rows(rows), unresolved=unknown)
     state.pop("plan", None)
     return dict(copies=totals.total(), matched=totals, unresolved=unknown)
 
@@ -64,6 +65,38 @@ def encode_rows(rows):
 
 def decode_rows(rows):
     return Counter({tuple(row): qty for row, qty in rows})
+
+
+def captured_rows(state):
+    if "captured_rows" in state:
+        return decode_rows(state["captured_rows"])
+    return Counter({(name,): qty for name, qty in state["offer"].items()})
+
+
+def confirmed_copies(state, args, cards):
+    captured = captured_rows(state)
+    if args.keep:
+        kept = inventory(args.keep, cards)
+        if kept - captured:
+            raise ValueError("Confirmed copies must match the captured rows and available quantities")
+        return kept
+
+    wanted = {row["name"]: row["take"] for row in state["plan"]["rows"] if row["take"]}
+    excluded = {s.key(cards.aliases.get(s.key(name), name)) for name in args.exclude}
+    if excluded - {s.key(name) for name in wanted}:
+        raise ValueError("Unknown exclusion")
+    totals = s.totals_by_name(captured)
+    kept = Counter()
+    for row, available in captured.items():
+        name = row[0]
+        qty = 0 if s.key(name) in excluded else wanted.get(name, 0)
+        if qty == totals[name]:
+            kept[row] = available
+        elif qty and available == totals[name]:
+            kept[row] = qty
+        elif qty:
+            raise ValueError(f"Confirm which printing rows of {name} to keep with --keep")
+    return kept
 
 
 def load_prices(catalog):
@@ -140,6 +173,7 @@ def run(args):
         if state.get("phase") != "open" or any(state[k] != v for k, v in binding.items()):
             raise ValueError("Missing, closed or stale batch. Reconcile the Library state.")
         sealed = state["mode"] == "sealed"
+        cataloging = state["mode"] == "catalog"
         importing = state["mode"] in ("import", "curiosa")
         if action == "capture" and not importing:
             result = capture(state, args, cards)
@@ -150,12 +184,19 @@ def run(args):
         elif action == "plan" and not importing:
             if state.get("unresolved") or not state.get("offer"):
                 raise ValueError("Resolve all captures first")
-            prices = {} if sealed else load_prices(catalog)
-            result = s.plan(cards, owned, state["offer"], prices, sealed=sealed, priced=not sealed)
-            state["plan"] = result if sealed else selection(result)
+            if cataloging:
+                result = dict(rows=[dict(name=name, take=qty) for name, qty in state["offer"].items()])
+            else:
+                prices = s.pricing(priced=False) if sealed else load_prices(catalog)
+                result = s.plan(cards, owned, state["offer"], prices, sealed=sealed, priced=not sealed)
+            state["plan"] = result if sealed or cataloging else selection(result)
+            if sealed or cataloging:
+                result = dict(result, captured_rows=encode_rows(captured_rows(state)))
         elif action == "prepare" and state.get("plan"):
             if state.get("unresolved"):
                 raise ValueError("Resolve unknown names before confirming")
+            if args.keep and not (sealed or cataloging):
+                raise ValueError("--keep is only for cataloging or sorting pulls")
             if importing:
                 rows = (decode_rows(state["snapshot_rows"]) if "snapshot_rows" in state
                         else Counter({(n,): q for n, q in state["snapshot"].items()}))
@@ -163,15 +204,18 @@ def run(args):
                     raise ValueError("Review a complete nonempty snapshot")
                 totals = s.totals_by_name(rows)
                 result = state["plan"]
+            elif sealed or cataloging:
+                kept = confirmed_copies(state, args, cards)
+                rows = current + kept
+                totals = s.totals_by_name(rows)
+                result = dict(added=dict(s.totals_by_name(kept)), copies=kept.total())
             else:
                 excluded = [cards.aliases.get(s.key(name), name) for name in args.exclude]
-                plan = state["plan"]
-                if not sealed:
-                    plan = s.plan(cards, owned, state["offer"], load_prices(catalog))
-                    if selection(plan) != selection(state["plan"]):
-                        raise ValueError("Targets changed. Review the plan again.")
-                    state["plan"] = selection(plan)
-                result = s.select_copies(plan, owned, excluded, sealed)
+                plan = s.plan(cards, owned, state["offer"], load_prices(catalog))
+                if selection(plan) != selection(state["plan"]):
+                    raise ValueError("Targets changed. Review the plan again.")
+                state["plan"] = selection(plan)
+                result = s.select_copies(plan, owned, excluded, sealed=False)
                 rows = current.copy()
                 rows.update({(r["name"],): r["take"] for r in result["rows"]})
                 totals = s.totals_by_name(rows)
@@ -179,7 +223,7 @@ def run(args):
                 raise ValueError("No changes. Close with abandon.")
             s.write_inventory(OUTPUT, rows, cards)
             state.update(expected=totals, expected_rows=encode_rows(rows), phase="prepared",
-                         result=result if importing or sealed else selection(result))
+                         result=selection(result) if state["mode"] == "offer" else result)
         else:
             raise ValueError("Invalid action for this batch or missing plan")
     s.save(STATE, state)
@@ -193,7 +237,7 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ("inspect", "export", "plan", "verify", "abandon", "resume"):
         commands.add_parser(name)
-    commands.add_parser("begin").add_argument("mode", choices=["offer", "sealed", "import", "curiosa"])
+    commands.add_parser("begin").add_argument("mode", choices=["offer", "catalog", "sealed", "import", "curiosa"])
     for name in ("lookup", "snapshot", "capture"):
         command = commands.add_parser(name)
         command.add_argument("csv", type=Path)
@@ -204,7 +248,9 @@ def main():
     preview.add_argument("csv", type=Path)
     preview.add_argument("--curiosa", action="store_true")
     preview.add_argument("--stage-new", action="store_true")
-    commands.add_parser("prepare").add_argument("--exclude", action="append", default=[])
+    choice = commands.add_parser("prepare").add_mutually_exclusive_group()
+    choice.add_argument("--exclude", action="append", default=[])
+    choice.add_argument("--keep", type=Path)
     missing = commands.add_parser("missing")
     missing.add_argument("--cost", action="store_true")
     missing.add_argument("--set", choices=s.SETS)

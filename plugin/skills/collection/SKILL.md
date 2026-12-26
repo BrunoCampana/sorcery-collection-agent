@@ -114,10 +114,20 @@ export yet.” Otherwise run export in a fresh workspace.
 
 ### Catalog cards and sort pulls
 
-1. Start with begin sealed or resume the open lot. Follow Batch capture.
-2. Run plan. Show quantities to keep or skip, unresolved targets and review
-   flags. For pulls show binder, boxes and resell quantities.
-3. Confirm kept copies and follow Commit protocol.
+1. Use begin catalog to register owned cards or begin sealed to sort pulls.
+   Resume a matching open lot and follow Batch capture. Try “I counted
+   {copies} copies so far. Send the next part or tell me you're done.”
+2. Run plan. For cataloging, propose all captured copies. Try “I identified
+   {copies} copies across {names} distinct cards. Shall I record them?”
+   For sorting, use saved targets to suggest binder, playset boxes and
+   surplus. Try “I suggest {binder} for the binder, {boxes} for playsets
+   and {surplus} spare copies. Which would you like to record?”
+3. Follow Commit protocol after confirmation. Use prepare for the proposed
+   quantities or --exclude NAME to omit a whole card. For different
+   quantities or a partial selection across different captured printing
+   rows, use prepare --keep data/keep.csv with the exact confirmed rows and
+   quantities. Ask which rows to keep when the selection is ambiguous.
+   After verification say “I recorded {copies} copies in your inventory.”
 
 ### Evaluate offers and record purchases
 
@@ -162,7 +172,12 @@ these preferences. Disclose price references differing from offered variants.
   names and missing separators. Preserve uncertain raw titles. Ask for
   clarification of glare, guesses or ambiguous matches before planning.
 - Write each segment as UTF-8 card_name,quantity CSV with positive integer
-  counts and CSV quoting. Run capture data/part.csv PART_ID with a distinct
+  counts and CSV quoting. For cataloging and sorting, preserve supplied
+  printing details with the extended header
+  card_name,quantity,set,finish,product,printing_id,printed_at,notes.
+  Leave unknown fields blank and skip routine questions about them.
+  Use the same row format for confirmed selections. Run capture
+  data/part.csv PART_ID with a distinct
   ID per segment. For a correction reuse that ID with --replace and supply
   the entire corrected segment. session.json holds parts and unresolved
   candidates. Resolve all questions before running plan when the lot is complete.
@@ -253,7 +268,7 @@ instruction.
 
 ### Commit protocol
 
-Wait for explicit confirmation of purchase, kept pulls or snapshot replacement.
+Wait for explicit confirmation of purchases, additions or snapshot replacement.
 Use prepare with repeated --exclude NAME for omissions. For a preview run
 on a disposable copy and discard its state. For the confirmed run start
 with fresh current.csv and session.json. Persist prepared state first and

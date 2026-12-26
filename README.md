@@ -69,11 +69,11 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 
 ### Catalog cards from photos, dictation or text
 
-1. Say *“Help me catalog these cards and keep the copies I need.”*
+1. Say *“Help me catalog these cards.”*
 2. Send photos, dictate names or type a list. Overlap cards to save space while keeping every name visible, including the bottom edge of sites.
 3. Keep sending photos or dictating names for the same batch. Point out any retakes and tell the agent when you’re done.
-4. The agent counts duplicates across the batch, checks your inventory and suggests how many to keep.
-5. Check the proposed quantities and confirm what to keep. The agent adds those copies to your inventory and verifies the new counts.
+4. The agent counts every copy in the batch and preserves any printing details you provide.
+5. Check the quantities and confirm which copies to record. The agent adds them to your inventory and verifies the new counts.
 
 ### Check an offer and catalog your purchase
 
@@ -86,7 +86,7 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 
 1. Say *“I opened these boosters. Help me decide what to keep and catalog those cards.”* Attach photos or dictate the pulls.
 2. The agent checks your inventory and suggests which copies to put in your binder, which to store in your playset boxes and which to resell.
-3. Confirm which copies you’re keeping. The agent catalogs those copies and leaves the resale pile out of your inventory.
+3. Confirm which copies to record. You can include spare copies you plan to keep.
 
 ### Look up cards you own
 

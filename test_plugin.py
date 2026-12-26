@@ -102,6 +102,36 @@ class PluginTests(unittest.TestCase):
         self.invoke("prepare")
         self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,4\n")
 
+    def test_catalog_records_all_copies_with_printing_details(self):
+        self.part.write_text(
+            "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
+            "A,7,Beta,Foil,Booster,beta-foil,,Binder\nFrog,3,,,,,,\n")
+        self.invoke("begin", "catalog")
+        self.invoke("capture", self.part, "photo")
+        self.assertEqual(self.invoke("plan")["result"]["rows"], [{"name": "A", "take": 7}])
+        self.assertEqual(self.invoke("prepare")["result"]["added"], {"A": 7})
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertIn("A,7,Beta,Foil,Booster,beta-foil,,Binder", self.current.read_text())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 9)
+
+    def test_sort_uses_personal_target_and_saves_confirmed_printings(self):
+        (self.data / "preferences.json").write_text('{"targets":{"A":7}}')
+        header = "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
+        self.part.write_text(header + "A,4,Beta,Foil,,,,\nA,4,Beta,Standard,,,,\n")
+        self.invoke("begin", "sealed")
+        self.invoke("capture", self.part, "photo")
+        row, = self.invoke("plan")["result"]["rows"]
+        self.assertEqual((row["take"], row["resell"]), (5, 3))
+        self.invoke("prepare", fail=True)
+        self.part.write_text(header + "A,5,Beta,Foil,,,,\n")
+        self.invoke("prepare", "--keep", self.part, fail=True)
+        self.part.write_text(header + "A,4,Beta,Foil,,,,\nA,2,Beta,Standard,,,,\n")
+        self.assertEqual(self.invoke("prepare", "--keep", self.part)["result"]["added"], {"A": 6})
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertIn("A,4,Beta,Foil", self.current.read_text())
+        self.assertIn("A,2,Beta,Standard", self.current.read_text())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 8)
+
     def test_partial_and_missing(self):
         self.set_cards({
             "A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"], "C, D": ["Gothic", "Elite"]})
