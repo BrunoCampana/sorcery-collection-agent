@@ -132,12 +132,22 @@ export yet.” Otherwise run export in a fresh workspace.
 ### Evaluate offers and record purchases
 
 1. Use begin offer or resume the open offer, including cards already in hand
-   when the collector asks how much to pay. Follow Batch capture.
+   when the collector asks how much to pay. Follow Batch capture. Try
+   “I identified {copies} copies in the offer. Anything to add?”
 2. Apply Pricing and run plan. Show take, skips, unresolved targets, review
-   flags, individual USD prices, line totals and subtotal.
-3. Explain that the subtotal covers recommended copies only. Clarify any
-   extras before quoting the amount owed. Confirm the actual purchase and
-   follow Commit protocol.
+   flags, individual USD prices, line totals and subtotal. Try “I suggest
+   buying {copies} copies toward your goals. Their quoted subtotal is {amount}.”
+3. Confirm the actual quantities and any known printing details. Try
+   “Confirm that you bought {copies} copies?” If they bought the suggestion,
+   use prepare with any --exclude NAME omissions. For different quantities,
+   spare copies, a whole lot or a partial selection across printing rows,
+   use prepare --keep data/keep.csv with the confirmed capture rows.
+4. If the collector gives an agreed total, pass --agreed-amount AMOUNT CURRENCY
+   as a decimal and a three-letter currency code, for example 25.50 BRL.
+   Report it as the purchase amount. Treat any quote as a reference estimate
+   for the selected copies. Missing quotes never block recording a confirmed
+   purchase. Keep monetary amounts out of persistent state. Follow Commit
+   protocol and say “I recorded {copies} purchased copies.”
 
 ### Manage preferences
 
@@ -172,7 +182,7 @@ these preferences. Disclose price references differing from offered variants.
   names and missing separators. Preserve uncertain raw titles. Ask for
   clarification of glare, guesses or ambiguous matches before planning.
 - Write each segment as UTF-8 card_name,quantity CSV with positive integer
-  counts and CSV quoting. For cataloging and sorting, preserve supplied
+  counts and CSV quoting. Preserve supplied
   printing details with the extended header
   card_name,quantity,set,finish,product,printing_id,printed_at,notes.
   Leave unknown fields blank and skip routine questions about them.
@@ -198,8 +208,9 @@ data/quotes.json and data/tcgplayer-*.json only in this chat. Never upload
 these files or pricing-session.json to Library or reuse legacy price caches.
 Report the metric and source date. If refresh fails, discard temporary
 quotes.json and list missing prices separately. Never substitute zero or
-a different metric. Recheck the prepared subtotal against the approved
-terms and obtain renewed confirmation for changes before committing.
+a different metric. If the user approves a purchase using a quoted subtotal,
+recheck it before committing and confirm any changes. Use agreed terms
+directly when the user supplies them.
 
 ### Profile discovery
 

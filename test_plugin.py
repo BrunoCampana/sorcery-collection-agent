@@ -91,6 +91,27 @@ class PluginTests(unittest.TestCase):
         preview = self.invoke("snapshot", copy, version="2")["result"]
         self.assertEqual((preview["added"], preview["removed"]), ({}, {}))
 
+    def test_purchase_records_actual_printings_and_uses_agreed_amount(self):
+        header = "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
+        self.part.write_text(header + "A,4,Beta,Foil,,,,\nA,1,Beta,Standard,,,,\nB,3,,,,,,\n")
+        (self.data / "preferences.json").write_text('{"targets":{"B":0}}')
+        (self.data / "pricing-session.json").write_text('{"manual":{"A":11}}')
+        self.invoke("begin", "offer")
+        self.invoke("capture", self.part, "photo")
+        plan = self.invoke("plan")["result"]
+        self.assertEqual(plan["total_cents"], 22)
+        self.part.write_text(header + "A,3,Beta,Foil,,,,\nB,3,,,,,,\n")
+        result = self.invoke("prepare", "--keep", self.part,
+                             "--agreed-amount", "30.50", "BRL")["result"]
+        self.assertEqual(result["added"], {"A": 3, "B": 3})
+        self.assertEqual((result["agreed_amount"], result["agreed_currency"]), ("30.50", "BRL"))
+        self.assertNotIn("total_cents", result)
+        self.assertNotIn(b"30.50", (self.data / "session.json").read_bytes())
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertIn("A,3,Beta,Foil", self.current.read_text())
+        self.assertNotIn("Standard", self.current.read_text())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 8)
+
     def test_sealed_and_single_batch(self):
         self.current.write_text("card_name,quantity\n")
         self.part.write_text("card_name,quantity\nA,7\nFoot Soldier,1\nFrog,3\nFuture Token,1\n")
@@ -241,6 +262,10 @@ class PluginTests(unittest.TestCase):
         self.assertIn("A", self.invoke("plan")["result"]["unpriced"])
         result = self.invoke("prepare", "--exclude", "A")
         self.assertEqual(result["result"]["rows"][0]["name"], "B")
+        self.assertEqual(result["result"]["unpriced"], ["B"])
+        self.assertIsNone(result["result"]["total_cents"])
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 3)
 
     def test_abandon_and_bad_rows(self):
         self.invoke("begin", "sealed")

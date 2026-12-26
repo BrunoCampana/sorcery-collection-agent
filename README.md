@@ -79,8 +79,8 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 
 1. Send the offer and ask *“Which cards should I buy and how much would they cost?”*
 2. The agent compares the offer with your inventory and copy targets. It lists how many to buy, which extras to skip, prices and a subtotal.
-3. After buying, say what you purchased, for example *“I bought everything you suggested except Avalon.”*
-4. The agent recalculates the cost, catalogs the cards you bought and verifies the new counts in your inventory.
+3. After buying, say which copies you purchased, including any extras, and share the agreed price if you want it reflected in the summary.
+4. The agent records every confirmed copy with any printing details you provided. It verifies your inventory and reports the agreed amount when supplied.
 
 ### Catalog your booster pulls
 

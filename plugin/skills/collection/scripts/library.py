@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 import uuid
 from collections import Counter
 from pathlib import Path
@@ -110,6 +111,18 @@ def load_prices(catalog):
     return prices
 
 
+def purchase_result(cards, owned, bought, catalog, agreed):
+    settings = {} if agreed else load_prices(catalog)
+    settings["targets"] = {name: owned[name] + qty for name, qty in bought.items()}
+    result = s.plan(cards, owned, bought, settings, priced=not agreed)
+    if agreed:
+        amount, currency = agreed
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", amount) or not re.fullmatch(r"[A-Za-z]{3}", currency):
+            raise ValueError("Use a nonnegative decimal amount and a three-letter currency code")
+        result.update(agreed_amount=amount, agreed_currency=currency.upper())
+    return result
+
+
 def run(args):
     catalog = s.load_catalog()
     cards = s.catalog(catalog)
@@ -190,13 +203,14 @@ def run(args):
                 prices = s.pricing(priced=False) if sealed else load_prices(catalog)
                 result = s.plan(cards, owned, state["offer"], prices, sealed=sealed, priced=not sealed)
             state["plan"] = result if sealed or cataloging else selection(result)
-            if sealed or cataloging:
-                result = dict(result, captured_rows=encode_rows(captured_rows(state)))
+            result = dict(result, captured_rows=encode_rows(captured_rows(state)))
         elif action == "prepare" and state.get("plan"):
             if state.get("unresolved"):
                 raise ValueError("Resolve unknown names before confirming")
-            if args.keep and not (sealed or cataloging):
-                raise ValueError("--keep is only for cataloging or sorting pulls")
+            if args.keep and importing:
+                raise ValueError("--keep is unavailable for snapshot replacement")
+            if args.agreed_amount and state["mode"] != "offer":
+                raise ValueError("--agreed-amount is only for purchases")
             if importing:
                 rows = (decode_rows(state["snapshot_rows"]) if "snapshot_rows" in state
                         else Counter({(n,): q for n, q in state["snapshot"].items()}))
@@ -204,21 +218,14 @@ def run(args):
                     raise ValueError("Review a complete nonempty snapshot")
                 totals = s.totals_by_name(rows)
                 result = state["plan"]
-            elif sealed or cataloging:
+            else:
                 kept = confirmed_copies(state, args, cards)
                 rows = current + kept
                 totals = s.totals_by_name(rows)
-                result = dict(added=dict(s.totals_by_name(kept)), copies=kept.total())
-            else:
-                excluded = [cards.aliases.get(s.key(name), name) for name in args.exclude]
-                plan = s.plan(cards, owned, state["offer"], load_prices(catalog))
-                if selection(plan) != selection(state["plan"]):
-                    raise ValueError("Targets changed. Review the plan again.")
-                state["plan"] = selection(plan)
-                result = s.select_copies(plan, owned, excluded, sealed=False)
-                rows = current.copy()
-                rows.update({(r["name"],): r["take"] for r in result["rows"]})
-                totals = s.totals_by_name(rows)
+                added = s.totals_by_name(kept)
+                result = dict(added=dict(added), copies=kept.total())
+                if state["mode"] == "offer":
+                    result.update(purchase_result(cards, owned, added, catalog, args.agreed_amount))
             if rows == current:
                 raise ValueError("No changes. Close with abandon.")
             s.write_inventory(OUTPUT, rows, cards)
@@ -248,7 +255,9 @@ def main():
     preview.add_argument("csv", type=Path)
     preview.add_argument("--curiosa", action="store_true")
     preview.add_argument("--stage-new", action="store_true")
-    choice = commands.add_parser("prepare").add_mutually_exclusive_group()
+    prepare = commands.add_parser("prepare")
+    prepare.add_argument("--agreed-amount", nargs=2, metavar=("AMOUNT", "CURRENCY"))
+    choice = prepare.add_mutually_exclusive_group()
     choice.add_argument("--exclude", action="append", default=[])
     choice.add_argument("--keep", type=Path)
     missing = commands.add_parser("missing")
