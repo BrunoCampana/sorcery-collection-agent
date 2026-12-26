@@ -151,11 +151,31 @@ export yet.” Otherwise run export in a fresh workspace.
 
 ### Manage preferences
 
-Only targets and priceField belong in saved preferences.json. Stage it as
-data/preferences.json when applying preferences. Retain only targets from
-legacy prices.json. On explicit requests to save a price default, preserve
-targets and update priceField using the Library write checks. For temporary
-changes follow Pricing.
+1. Discover the profile and read its optional preferences.json with its ID
+   and version. Stage it as data/preferences.json. If only legacy prices.json
+   exists, stage only its targets. Clear any stale local copy when neither
+   exists. Run preferences to show saved targets, defaults, and saved and
+   effective price fields. Use placeholders for the positional ID and version
+   when there is no inventory. Try “Your saved price indicator is {saved}.
+   This conversation uses {effective}.”
+2. For a price change with unclear scope, ask “Use {indicator} in this
+   conversation or save it as your default?” Use preferences --session-price
+   FIELD or --reset-session-price for this conversation. These operations
+   never write to Library. Temporary changes apply only to the price field.
+3. On explicit save or reset requests, run preferences with --target NAME
+   QUANTITY, --reset-target NAME, --price FIELD, --reset-price, or --reset-all
+   for all saved settings. Zero means no copies wanted. Removing a target
+   restores the rarity default. The command validates the proposal and
+   writes data/proposed-preferences.json only when settings change.
+4. Recheck the observed preferences ID, version and prior contents or
+   verified absence. Reconcile concurrent changes before proceeding. Create
+   using Creating a new Library file or replace the same preferences ID with
+   its expected version. Read the actual saved file back into
+   data/preferences.json. Check its ID and returned version and run
+   preferences --verify against the proposal before reporting success.
+   If the write is uncertain, retry reads only. Try “Saved {setting} for this
+   profile” or “{card} is back to its default target of {copies} copies.”
+   If a price override is active, mention that it still applies in this chat.
 
 ## Shared rules
 
@@ -249,7 +269,7 @@ Never recreate a missing previously bound inventory. Stop for recovery.
 ### Creating a new Library file
 
 Ordinary Library create is sufficient. Conditional creation is optional.
-Use one setup session per profile. For the initial CSV, state or backup:
+Use one setup session per profile. For the initial CSV, preferences, state or backup:
 
 1. Immediately before creating, search the selected parent for the exact filename.
    Proceed only on a successful search with zero matches. If a file appeared,

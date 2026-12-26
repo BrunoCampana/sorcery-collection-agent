@@ -12,6 +12,9 @@ import sorcery as s
 STATE = Path("data/session.json")
 SOURCE = Path("data/current.csv")
 OUTPUT = Path("data/proposed.csv")
+PREFERENCES = Path("data/preferences.json")
+PROPOSED_PREFERENCES = Path("data/proposed-preferences.json")
+SESSION_PRICING = Path("data/pricing-session.json")
 
 
 def capture(state, args, cards):
@@ -123,10 +126,80 @@ def purchase_result(cards, owned, bought, catalog, agreed):
     return result
 
 
+def validate_preferences(prefs, cards):
+    if not isinstance(prefs, dict) or set(prefs) - {"targets", "priceField"}:
+        raise ValueError("Preferences must contain only targets and priceField")
+    targets = prefs.get("targets", {})
+    if not isinstance(targets, dict):
+        raise ValueError("Targets must be an object keyed by canonical card name")
+    for name, qty in targets.items():
+        if name not in cards:
+            raise ValueError(f"Unknown canonical card name: {name}")
+        s.amount(qty, name)
+    s.price_field(prefs, {})
+
+
+def manage_preferences(args, cards):
+    saved = s.read(PREFERENCES) if PREFERENCES.exists() else {}
+    validate_preferences(saved, cards)
+    if args.verify:
+        if not PREFERENCES.exists() or saved != s.read(PROPOSED_PREFERENCES):
+            raise ValueError("Saved preferences do not match the proposal")
+        return dict(verified=True, saved=saved)
+
+    session = s.read(SESSION_PRICING) if SESSION_PRICING.exists() else {}
+    if args.session_price or args.reset_session_price:
+        previous_field = s.price_field(saved, session)
+        if args.session_price:
+            session["priceField"] = args.session_price
+        else:
+            session.pop("priceField", None)
+        if s.price_field(saved, session) != previous_field:
+            session.pop("manual", None)
+        s.save(SESSION_PRICING, session)
+    elif args.target or args.reset_target or args.price or args.reset_price or args.reset_all:
+        proposed = saved.copy()
+        if args.target or args.reset_target:
+            names = {s.key(name): name for name in cards}
+            names.update(cards.aliases)
+            raw_name = args.target[0] if args.target else args.reset_target
+            name = names.get(s.key(raw_name))
+            if name is None:
+                raise ValueError(f"Unknown card name: {raw_name}")
+            targets = proposed.get("targets", {}).copy()
+            if args.target:
+                targets[name] = s.amount(int(args.target[1]), name)
+            else:
+                targets.pop(name, None)
+            if targets:
+                proposed["targets"] = targets
+            else:
+                proposed.pop("targets", None)
+        elif args.price:
+            proposed["priceField"] = args.price
+        elif args.reset_price:
+            proposed.pop("priceField", None)
+        else:
+            proposed = {}
+        validate_preferences(proposed, cards)
+        if proposed == saved:
+            return dict(changed=False, saved=saved)
+        s.save(PROPOSED_PREFERENCES, proposed)
+        return dict(changed=True, file=str(PROPOSED_PREFERENCES), proposed=proposed,
+                    before=s.digest(PREFERENCES))
+
+    return dict(saved=saved, default_targets=s.TARGET,
+                saved_price_field=s.price_field(saved, {}),
+                session_price_field=session.get("priceField"),
+                effective_price_field=s.price_field(saved, session))
+
+
 def run(args):
     catalog = s.load_catalog()
     cards = s.catalog(catalog)
     action = args.action
+    if action == "preferences":
+        return manage_preferences(args, cards)
     if action == "preview-import":
         current = inventory(SOURCE, cards) if SOURCE.exists() else Counter()
         rows, result = import_preview(args.csv, cards, current, curiosa=args.curiosa)
@@ -264,6 +337,16 @@ def main():
     missing.add_argument("--cost", action="store_true")
     missing.add_argument("--set", choices=s.SETS)
     missing.add_argument("--rarity", choices=s.TARGET)
+    prefs = commands.add_parser("preferences")
+    edit = prefs.add_mutually_exclusive_group()
+    edit.add_argument("--target", nargs=2, metavar=("NAME", "QUANTITY"))
+    edit.add_argument("--reset-target", metavar="NAME")
+    edit.add_argument("--price", choices=s.PRICE_FIELDS)
+    edit.add_argument("--reset-price", action="store_true")
+    edit.add_argument("--reset-all", action="store_true")
+    edit.add_argument("--session-price", choices=s.PRICE_FIELDS)
+    edit.add_argument("--reset-session-price", action="store_true")
+    edit.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     try:
         print(json.dumps(run(args), ensure_ascii=False))

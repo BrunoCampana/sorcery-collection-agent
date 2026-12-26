@@ -190,6 +190,48 @@ class PluginTests(unittest.TestCase):
         self.assertNotIn("subtotal_cents", counts)
         self.assertEqual(priced["total_cents"], 33)
 
+    def test_manage_saved_preferences_and_verify_readback(self):
+        prefs = self.data / "preferences.json"
+        proposed = self.data / "proposed-preferences.json"
+        self.current.unlink()
+        self.assertEqual(self.invoke("preferences")["effective_price_field"], "lowPrice")
+        self.invoke("preferences", "--target", "Unknown", "2", fail=True)
+        self.invoke("preferences", "--target", "A", "-1", fail=True)
+        self.assertFalse(proposed.exists())
+
+        self.assertEqual(self.invoke("preferences", "--target", "a", "0")["proposed"],
+                         {"targets": {"A": 0}})
+        self.assertFalse(prefs.exists())
+        self.invoke("preferences", "--verify", fail=True)
+        prefs.write_text('{"targets":{"A":1}}')
+        self.invoke("preferences", "--verify", fail=True)
+        prefs.write_bytes(proposed.read_bytes())
+        self.assertTrue(self.invoke("preferences", "--verify")["verified"])
+        self.assertEqual(self.invoke("preferences", "--price", "marketPrice")["proposed"],
+                         {"targets": {"A": 0}, "priceField": "marketPrice"})
+        prefs.write_bytes(proposed.read_bytes())
+        self.assertEqual(self.invoke("preferences", "--reset-target", "A")["proposed"],
+                         {"priceField": "marketPrice"})
+        self.assertEqual(self.invoke("preferences", "--reset-price")["proposed"],
+                         {"targets": {"A": 0}})
+        self.assertEqual(self.invoke("preferences", "--reset-all")["proposed"], {})
+
+    def test_session_price_override_is_isolated_and_resettable(self):
+        prefs = self.data / "preferences.json"
+        prefs.write_text('{"priceField":"marketPrice","targets":{"A":3}}')
+        before = prefs.read_bytes()
+        session = self.data / "pricing-session.json"
+        session.write_text('{"manual":{"A":11}}')
+        result = self.invoke("preferences", "--session-price", "midPrice")
+        self.assertEqual(result["saved_price_field"], "marketPrice")
+        self.assertEqual(result["effective_price_field"], "midPrice")
+        self.assertEqual(json.loads(session.read_text()), {"priceField": "midPrice"})
+        result = self.invoke("preferences", "--reset-session-price")
+        self.assertIsNone(result["session_price_field"])
+        self.assertEqual(result["effective_price_field"], "marketPrice")
+        self.assertEqual(prefs.read_bytes(), before)
+        self.assertFalse((self.data / "proposed-preferences.json").exists())
+
     def test_session_price_override_isolated_from_preferences(self):
         prefs = self.data / "preferences.json"
         prefs.write_text('{"priceField":"marketPrice"}')
