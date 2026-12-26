@@ -16,7 +16,7 @@ Tests run offline with synthetic inputs. Plugin tests extract a fresh ZIP
 and invoke the bundled scripts in subprocesses.
 
 Set the version in [plugin.json](plugin/plugin.json). The builder packages
-an explicit allowlist of the manifest, icon, skill, three scripts and MIT
+an explicit allowlist of the manifest, icon, skill, bundled catalog, three scripts and MIT
 license into dist/. Inspect the archive with `python3 -m zipfile -l PATH`.
 Publish the tested ZIP as an asset on the matching GitHub tag. GitHub's
 automatic source archives lack the assembled plugin layout. Keep all
@@ -95,7 +95,7 @@ protect against stale plans and replay. Temporary execution storage is disposabl
 
 ### ADR 6 — Separate public data from private counts
 
-Validate catalog refreshes and reuse cached data. Price eligible individual
+Build the catalog before release and cache prices by catalog version. Price eligible individual
 cards from exact regular Low matches and estimate others by set and rarity.
 Use integer USD cents. Leave missing prices explicit. Network access may
 vary by host. Preserve manual overrides and exclude third-party data from releases.
@@ -108,3 +108,66 @@ account, catalog and price access, photo and dictated input, and a partial
 purchase in a disposable profile. In a fresh chat check the same file ID,
 new version and exact quantities. Exercise conflicting writes and recovery.
 Local tests cannot establish mobile permissions or host behavior.
+
+
+### ADR 8 — Ship one versioned card catalog
+
+The [catalog](plugin/skills/collection/data/catalog.json) is a read-only
+Python input resolved relative to the installed skill. Every profile uses
+the same file. Onboarding, matching, inventory validation and gap reports
+work offline. Legacy Library catalog caches are ignored. A plugin upgrade
+delivers new cards. Prices and user preferences have separate lifecycles.
+
+| Object | Fields and meaning |
+| --- | --- |
+| metadata | schemaVersion defines the JSON contract. catalogVersion identifies a snapshot independently of plugin releases. generatedAt is UTC. source identifies the official API. |
+| sets[code] | Official name and reviewed tcgplayerGroupIds array. Codes are strings with leading zeros. An empty array means mapping pending. |
+| cards[slug] | Canonical name, type, category, nullable engine rarity and printings. Slugs key the catalog. Inventory CSVs still use canonical names. |
+| printings[] | Official id, set code, finish, product and nullable tcgplayerProductId. A null ID means no unambiguous match. |
+
+Preserve all official names and printings, including tokens, Alpha, Promo
+and alternative finishes. The policy projection selects an eligible Standard
+printing in set priority order. Category Token always wins over rarity.
+Avatar is a target class. Rarity comes from the card engine. Each printing
+refers to one set. A distribution channel such as Dust belongs in product.
+A card can have both a promo printing and an eligible regular printing.
+Count its regular copies once by name.
+
+During generation, join TCGCSV category 77 by reviewed group, exact name
+(with the Foil label removed for foils), finish and promo channel. Leave
+ambiguous IDs null. During daily pricing, verify mapped IDs against the
+regular product feed. For unmapped names retain the exact regular matching
+rules. Ignore price caches from other catalog versions.
+
+#### Update policy
+
+Check the [official catalog](https://api.sorcerytcg.com/) before each
+release, at a new set launch and monthly between launches. Review official
+promo announcements and [Dust Reward releases](https://sorcerytcg.com/news/the-sorcery-shop-is-back-online)
+as additional triggers. These checks are maintainer tasks.
+
+| Event | Action |
+| --- | --- |
+| New set | Check official code, finish, name and pricing group. Review SETS and append eligible sets after existing priorities. Test reprints and price coverage. |
+| New promo or Dust reward | Refresh when the official API lists the printing. Preserve its exact set and product. Review new slugs separately from alternate versions of existing names. |
+| Store listing precedes API | Record the discrepancy for follow-up. Wait for official metadata before adding the printing. Restocks and price changes alone require no catalog release. |
+| Correction or removal | Inspect slug, name and printing changes. Resolve inventory compatibility before accepting a rename, disappearance or eligibility change. |
+
+Ship a patch promptly for a missing eligible name, token correction or
+change affecting matching, prices or inventory safety. Batch cosmetic and
+promo-only additions with the next plugin release. A new store listing
+never automatically expands regular collection goals.
+
+#### Maintainer workflow
+
+1. Run `python3 update_catalog.py` to download public inputs to ignored
+   data/build/ and preview changes. Reuse them with `--offline` for the same
+   daily snapshot. Check the printed group names against the GROUPS mapping.
+2. Review the delta. Update mappings for new groups and re-fetch missing
+   inputs as needed. Review commercial matches and permissions before public
+   redistribution. Keep raw feeds and images outside the package.
+3. Run `python3 update_catalog.py --offline --write YYYY.MM.N` with a new
+   snapshot version. Inspect the catalog diff and run the offline tests.
+4. Bump the plugin version, rebuild and test the ZIP in an empty workspace.
+   Verify that a previous inventory still loads and that a fresh profile
+   can run inspect without downloading a catalog.

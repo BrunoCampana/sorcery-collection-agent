@@ -21,8 +21,8 @@ Read-only requests never trigger automatic setup.
 For a new profile ask whether to start empty or upload an existing collection.
 Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain the regular
 card scope, default goals and Library storage. Help identify the format
-from its headers. Ask for a corrected file when unsupported. Obtain the
-catalog before creating the initial CSV. Follow the setup checks below.
+from its headers. Ask for a corrected file when unsupported. Check that the bundled
+catalog is available before creating the initial CSV. Follow the setup checks below.
 For imports use the snapshot workflow, explain exclusions and removals,
 and wait for confirmation before replacing counts. If the user cancels,
 close the open batch explicitly and explain any empty profile already created.
@@ -75,15 +75,17 @@ to public services.
 
 ## Catalog and prices
 
-Use local copies of the latest Library catalog.json and tokens.json from
-the same successful refresh in data/. If absent run python3 scripts/library.py
-sync from the isolated directory. Cache the pair privately on setup or
-explicit refresh only. On refresh stage the last valid pair first. Use a
-single versioned JSON cache containing both objects to prevent mixed versions.
+Use the read-only bundled data/catalog.json relative to this skill. The
+scripts load it automatically, including token names. Keep the full catalog
+out of the conversation and Library. Ignore legacy catalog caches. If an
+announced card is missing, check the spelling and installed plugin version.
+Never guess names or download a replacement at runtime. Treat Promo and
+Dust printings as reference data outside regular collection goals.
 Read-only queries never write to Library. For optional canonical overrides
 load the profile's prices.json into data/ (targets, flagged, low and averages
 in integer USD cents). Flag individual Exceptionals only by explicit request.
-For pricing use a private cached data/quotes.json, or run python3
+For pricing use a private cached data/quotes.json matching the bundled
+catalogVersion. Refresh missing, legacy or mismatched quotes with python3
 scripts/sync_prices.py as a separate daily sync when network access permits.
 Reuse its data/tcgplayer-*.json files across runs in a private cache. Never
 bundle or publish snapshots. If unavailable, use manual quotes and report

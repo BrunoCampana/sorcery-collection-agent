@@ -11,7 +11,7 @@ SCRIPTS = "skills/collection/scripts/"
 def build(directory):
     manifest = json.loads((PLUGIN / "plugin.json").read_text())
     files = ("plugin.json", "assets/cards.svg", "skills/collection/SKILL.md",
-             SCRIPTS + "library.py", SCRIPTS + "sorcery.py", SCRIPTS + "sync_prices.py")
+             "skills/collection/data/catalog.json", SCRIPTS + "library.py", SCRIPTS + "sorcery.py", SCRIPTS + "sync_prices.py")
     directory.mkdir(exist_ok=True)
     path = directory / f"{manifest['name']}-{manifest['version']}.zip"
     with ZipFile(path, "w", ZIP_DEFLATED) as archive:

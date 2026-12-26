@@ -15,17 +15,26 @@ class PluginTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         with ZipFile(build(self.root)) as archive:
-            self.assertEqual(len(archive.namelist()), 7)
+            self.assertEqual(len(archive.namelist()), 8)
             self.assertIsNone(archive.testzip())
             archive.extractall(self.root)
         self.data = self.root / "data"
         self.data.mkdir()
-        (self.data / "tokens.json").write_text("[]")
-        (self.data / "catalog.json").write_text('{"A":["Beta","Ordinary"],"B":["Beta","Elite"]}')
+        self.catalog = self.root / "skills/collection/data/catalog.json"
+        self.set_cards({"A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"]})
         self.current = self.data / "current.csv"
         self.current.write_text("card_name,quantity\nA,3\n")
         self.part = self.data / "part.csv"
         self.part.write_text("card_name,quantity\nA,1\nB,1\n")
+
+    def set_cards(self, pairs):
+        cards = {n: dict(name=n, category="Spell", rarity=r,
+                         printings=[dict(set=e, finish="Standard")])
+                 for n, (e, r) in pairs.items()}
+        for name in ("Frog", "Future Token"):
+            cards[name] = dict(name=name, category="Token")
+        self.catalog.write_text(json.dumps(dict(metadata={"schemaVersion": 1},
+            sets={e: {"name": e} for e, r in pairs.values()}, cards=cards)))
 
     def invoke(self, *args, version="1", identity="test", fail=False):
         result = subprocess.run([sys.executable, SCRIPTS + "library.py", identity, version, *args],
@@ -85,7 +94,6 @@ class PluginTests(unittest.TestCase):
     def test_sealed_and_single_batch(self):
         self.current.write_text("card_name,quantity\n")
         self.part.write_text("card_name,quantity\nA,7\nFoot Soldier,1\nFrog,3\nFuture Token,1\n")
-        (self.data / "tokens.json").write_text('["future token"]')
         self.invoke("begin", "sealed")
         self.invoke("begin", "offer", fail=True)
         self.invoke("capture", self.part, "photo")
@@ -95,8 +103,8 @@ class PluginTests(unittest.TestCase):
         self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,5\n")
 
     def test_partial_and_missing(self):
-        (self.data / "catalog.json").write_text(json.dumps({
-            "A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"], "C, D": ["Gothic", "Elite"]}))
+        self.set_cards({
+            "A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"], "C, D": ["Gothic", "Elite"]})
         self.part.write_text('\ufeffcard_name,quantity\na,2\n A ,2\n"C, D",1\nB,1\n')
         (self.data / "prices.json").write_text('{"averages":{"Beta":{"Ordinary":11}}}')
         self.invoke("begin", "offer")
@@ -139,7 +147,7 @@ class PluginTests(unittest.TestCase):
         self.invoke("prepare", fail=True)
 
     def test_unresolved_and_exclusion(self):
-        (self.data / "catalog.json").write_text('{"A":["Beta","Exceptional"],"B":["Beta","Elite"]}')
+        self.set_cards({"A": ["Beta", "Exceptional"], "B": ["Beta", "Elite"]})
         (self.data / "prices.json").write_text('{"flagged":["A"]}')
         self.invoke("begin", "offer")
         self.invoke("capture", self.part, "1")
@@ -156,3 +164,10 @@ class PluginTests(unittest.TestCase):
         self.invoke("abandon")
         self.invoke("begin", "offer")
         self.assertEqual(self.invoke("inspect")["copies"], 3)
+
+    def test_packaged_catalog_in_fresh_workspace(self):
+        with ZipFile(build(self.root)) as archive:
+            archive.extract("skills/collection/data/catalog.json", self.root)
+        self.current.write_text("card_name,quantity\nFireball,3\nFrog,1\n")
+        self.assertEqual(self.invoke("inspect")["copies"], 3)
+        self.assertFalse((self.data / "catalog.json").exists())

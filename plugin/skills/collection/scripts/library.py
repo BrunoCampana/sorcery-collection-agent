@@ -1,7 +1,6 @@
 """Prepare local snapshots for versioned host Library operations."""
 import argparse
 import json
-import sys
 import uuid
 from collections import Counter
 from pathlib import Path
@@ -32,14 +31,16 @@ def capture(state, args, cards):
 
 
 def run(args):
-    s.TOKENS.update(s.read(Path("data/tokens.json")))
-    cards = s.read(Path("data/catalog.json"))
+    catalog = s.load_catalog()
+    cards = s.catalog(catalog)
     owned = s.counts(SOURCE, cards)
     config = Path("data/prices.json")
     prices = s.read(config) if config.exists() else {}
     quotes = Path("data/quotes.json")
     if quotes.exists():
-        prices["_cache"] = s.read(quotes)
+        cached = s.read(quotes)
+        if cached.get("catalogVersion") == catalog["metadata"]["catalogVersion"]:
+            prices["_cache"] = cached
     action = args.action
     if action == "export":
         output = Path("data/sorcery-export.csv")
@@ -119,10 +120,6 @@ def run(args):
 
 
 def main():
-    if sys.argv[1:] == ["sync"]:
-        s.DATA.mkdir(exist_ok=True)
-        s.sync(s.DATA / "catalog.json")
-        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("identity")
     parser.add_argument("version")

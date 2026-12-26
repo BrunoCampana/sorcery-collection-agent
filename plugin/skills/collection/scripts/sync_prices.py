@@ -5,11 +5,11 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from urllib.request import Request, urlopen
 
-from sorcery import DATA, SETS, TOKENS, key, read, save
+from sorcery import DATA, SETS, TOKENS, key, read, save, load_catalog, catalog
 
-GROUPS = {23336: "Beta", 23588: "Arthurian Legends", 24378: "Dragonlord",
-          24471: "Gothic", 24902: "Frost Mage vs Lavamancer"}
-EDITIONS = dict(zip(GROUPS, SETS, strict=True))
+def edition_groups(data):
+    return {group: info["name"] for info in data["sets"].values() if info["name"] in SETS
+            for group in info["tcgplayerGroupIds"]}
 
 
 def fetch(path):
@@ -32,10 +32,16 @@ def snapshot(path, stamp):
     return rows
 
 
-def extract(cards, groups, flagged, stamp):
+def regular_ids(data):
+    return {(data["sets"][p["set"]]["name"], card["name"]): p["tcgplayerProductId"]
+            for card in data["cards"].values() for p in card["printings"]
+            if p["finish"] == "Standard" and p["tcgplayerProductId"] is not None}
+
+
+def extract(cards, groups, flagged, stamp, editions, product_ids):
     low, averages, samples = {}, {}, {}
     for group, (products, prices) in groups.items():
-        edition = EDITIONS[group]
+        edition = editions[group]
         normal = defaultdict(list)
         for price in prices:
             if price["subTypeName"] == "Normal":
@@ -46,6 +52,9 @@ def extract(cards, groups, flagged, stamp):
                 raise ValueError("Unexpected product group")
             name = product["name"]
             if key(name) in TOKENS or name not in cards or cards[name][0] != edition:
+                continue
+            expected = product_ids.get((edition, name))
+            if expected is not None and product["productId"] != expected:
                 continue
             rarity = cards[name][1]
             label = next((d["value"] for d in product["extendedData"]
@@ -76,19 +85,24 @@ def extract(cards, groups, flagged, stamp):
 
 
 def main():
+    DATA.mkdir(exist_ok=True)
     stamp = fetch("last-updated.txt").decode().strip()
     age = datetime.now(timezone.utc) - datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z")
     if not timedelta(0) <= age <= timedelta(hours=48):
         raise ValueError("Check snapshot age and local clock")
-    cards = read(DATA / "catalog.json")
+    data = load_catalog()
+    cards = catalog(data)
+    editions = edition_groups(data)
     config = DATA / "prices.json"
     flagged = read(config).get("flagged", []) if config.exists() else []
     names = {r["groupId"]: r["name"] for r in snapshot("tcgplayer/77/groups", stamp)}
-    if any(names.get(g) != name for g, name in GROUPS.items()):
+    if any(key(names.get(g, "")).replace(".", "") != key(name).replace(".", "")
+           for g, name in editions.items()):
         raise ValueError("Review Sorcery group IDs")
     groups = {g: (snapshot(f"tcgplayer/77/{g}/products", stamp),
-                  snapshot(f"tcgplayer/77/{g}/prices", stamp)) for g in GROUPS}
-    result = extract(cards, groups, flagged, stamp)
+                  snapshot(f"tcgplayer/77/{g}/prices", stamp)) for g in editions}
+    result = extract(cards, groups, flagged, stamp, editions, regular_ids(data))
+    result["catalogVersion"] = data["metadata"]["catalogVersion"]
     save(DATA / "quotes.json", result)
     print(stamp, len(result["low"]), "individual quotes", result["samples"])
 

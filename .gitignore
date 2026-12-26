@@ -1,4 +1,7 @@
 data/
+!plugin/skills/collection/data/
+plugin/skills/collection/data/*
+!plugin/skills/collection/data/catalog.json
 __pycache__/
 .env*
 .venv/

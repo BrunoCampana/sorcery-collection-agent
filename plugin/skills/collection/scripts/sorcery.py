@@ -9,12 +9,13 @@ import os
 import tempfile
 from collections import Counter
 from pathlib import Path
-from urllib.request import urlopen
+
 
 DATA = Path("data")
+CATALOG = Path(__file__).resolve().parent.parent / "data" / "catalog.json"
 SETS = ["Beta", "Arthurian Legends", "Dragonlord", "Gothic", "Frost Mage Vs. Lavamancer"]
 TARGET = {"Unique": 1, "Elite": 2, "Exceptional": 4, "Ordinary": 5, "Avatar": 1}
-TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier", "bruin", "frog", "tawny"}
+TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier"}
 CURIOSA = ["Card Name", "Card Slug", "Quantity", "Set Name", "Printed At",
            "Product", "Finish", "Notes"]
 HEADER = ["card_name", "quantity"]
@@ -45,45 +46,36 @@ def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def catalog(cards):
+def load_catalog():
+    data = read(CATALOG)
+    if data["metadata"]["schemaVersion"] != 1:
+        raise ValueError("Unsupported catalog schema")
+    TOKENS.update(key(c["name"]) for c in data["cards"].values() if c["category"] == "Token")
+    return data
+
+
+def catalog(data):
+    """Project official printings onto the regular collection policy."""
     result = {}
     seen = set()
-    for card in cards:
-        name = card["name"].strip()
-        if key(name) in TOKENS or key(card["engine"].get("category") or "") == "token":
+    for card in data["cards"].values():
+        name = card["name"]
+        if not name or key(name) in seen:
+            raise ValueError(f"Invalid or duplicate card: {name}")
+        seen.add(key(name))
+        if key(name) in TOKENS or card["category"] == "Token":
             continue
-        sets = {p["set"]["name"] for p in card["printings"]}
-        edition = next((s for s in SETS if s in sets), None)
+        editions = {data["sets"][p["set"]]["name"] for p in card["printings"]
+                    if p["finish"] == "Standard"}
+        edition = next((s for s in SETS if s in editions), None)
         if edition:
-            engine = card["engine"]
-            rarity = "Avatar" if engine["type"] == "Avatar" else engine["rarity"]
-            if not rarity:
-                continue
-            if not name or rarity not in TARGET or key(name) in seen:
-                raise ValueError(f"Invalid or duplicate card: {name}")
-            seen.add(key(name))
+            rarity = "Avatar" if card["category"] == "Avatar" else card["rarity"]
+            if rarity not in TARGET:
+                raise ValueError(f"Unknown rarity for {name}")
             result[name] = [edition, rarity]
     if not result:
         raise ValueError("Empty catalog")
     return result
-
-
-def sync(cache):
-    with urlopen("https://api.sorcerytcg.com/api/cards", timeout=45) as response:
-        refresh_catalog(cache, json.load(response))
-
-
-def refresh_catalog(cache, records):
-    cards = catalog(records)
-    tokens = TOKENS | {key(c["name"]) for c in records
-                       if key(c["engine"].get("category") or "") == "token"}
-    if {s for s, r in cards.values()} != set(SETS):
-        raise ValueError("Incomplete catalog")
-    if cache.exists() and any(key(n) not in tokens and n not in cards for n in read(cache)):
-        raise ValueError("Catalog lost names. Review changes before replacing cache.")
-    save(cache, cards)
-    save(cache.with_name("tokens.json"), sorted(tokens))
-    print(f"Cached {len(cards)} names")
 
 
 def scan(path, cards, *, curiosa=False):
