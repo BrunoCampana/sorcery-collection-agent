@@ -33,7 +33,7 @@ class PluginTests(unittest.TestCase):
                  for n, (e, r) in pairs.items()}
         for name in ("Frog", "Future Token"):
             cards[name] = dict(name=name, category="Token")
-        self.catalog.write_text(json.dumps(dict(metadata={"schemaVersion": 1},
+        self.catalog.write_text(json.dumps(dict(metadata={"schemaVersion": 1, "catalogVersion": "test"},
             sets={e: {"name": e} for e, r in pairs.values()}, cards=cards)))
 
     def invoke(self, *args, version="1", identity="test", fail=False):
@@ -106,12 +106,13 @@ class PluginTests(unittest.TestCase):
         self.set_cards({
             "A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"], "C, D": ["Gothic", "Elite"]})
         self.part.write_text('\ufeffcard_name,quantity\na,2\n A ,2\n"C, D",1\nB,1\n')
-        (self.data / "prices.json").write_text('{"averages":{"Beta":{"Ordinary":11}}}')
+        (self.data / "pricing-session.json").write_text('{"manual":{"A":11}}')
         self.invoke("begin", "offer")
         self.invoke("capture", self.part, "1")
         self.invoke("plan")
         state = self.data / "session.json"
         before = state.read_bytes()
+        self.assertNotIn(b"unit_cents", before)
         result = self.invoke("missing", "--set", "Beta", "--rarity", "Ordinary")
         self.assertEqual(result["groups"]["Beta"]["Ordinary"]["copies"], 2)
         self.assertNotIn("subtotal_cents", result)
@@ -119,6 +120,23 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(state.read_bytes(), before)
         selected = self.invoke("prepare", "--exclude", "b", "--exclude", "C, D")
         self.assertEqual(selected["result"]["total_cents"], 22)
+        self.assertNotIn(b"total_cents", state.read_bytes())
+
+    def test_session_price_override_isolated_from_preferences(self):
+        prefs = self.data / "preferences.json"
+        prefs.write_text('{"priceField":"marketPrice"}')
+        session = self.data / "pricing-session.json"
+        quotes = self.data / "quotes.json"
+        quotes.write_text(json.dumps(dict(catalogVersion="test", priceField="marketPrice",
+                                          quotes={"A": 25, "B": 100})))
+        self.invoke("begin", "offer")
+        self.invoke("capture", self.part, "1")
+        self.assertEqual(self.invoke("plan")["result"]["total_cents"], 125)
+        session.write_text('{"priceField":"lowPrice"}')
+        self.assertEqual(self.invoke("plan")["result"]["unpriced"], ["A", "B"])
+        session.unlink()
+        self.assertEqual(self.invoke("plan")["result"]["total_cents"], 125)
+        self.assertEqual(json.loads(prefs.read_text()), {"priceField": "marketPrice"})
 
     def test_curiosa(self):
         source = ("\ufeffCard Name,Card Slug,Quantity,Set Name,Printed At,Product,Finish,Notes\n"
@@ -148,7 +166,6 @@ class PluginTests(unittest.TestCase):
 
     def test_unpriced_and_exclusion(self):
         self.set_cards({"A": ["Beta", "Exceptional"], "B": ["Beta", "Elite"]})
-        (self.data / "prices.json").write_text('{"flagged":["A"]}')
         self.invoke("begin", "offer")
         self.invoke("capture", self.part, "1")
         self.assertIn("A", self.invoke("plan")["result"]["unpriced"])

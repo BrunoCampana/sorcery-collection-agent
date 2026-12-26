@@ -31,7 +31,7 @@ files between Library and a temporary workspace. The bundled
 the observed ID, version and local CSV. It returns JSON receipts and
 staged output. [sorcery.py](plugin/skills/collection/scripts/sorcery.py) implements collection rules,
 validation and planning. [sync_prices.py](plugin/skills/collection/scripts/sync_prices.py)
-builds offline price data from public bulk snapshots.
+fetches public prices on demand for the current session.
 
 ### Transaction lifecycle
 
@@ -90,12 +90,11 @@ Sorcery Collection Agent/
 ├── preferences.json
 └── internal/
     ├── state.json
-    ├── backups/<transaction>.bak
-    └── cache/
+    └── backups/<transaction>.bak
 ```
 
 Create optional files and folders on demand. The skill stages inventory,
-preferences and state as current.csv, prices.json and session.json in the
+preferences and state as current.csv, preferences.json and session.json in the
 temporary data/ directory. The bundled catalog stays in the plugin.
 Read-only discovery never creates folders. Existing root-level
 `sorcery-<profile>.csv` inventories retain their IDs and legacy state paths.
@@ -111,7 +110,7 @@ printing exists, use the same set order across available finishes. This
 stable priority approximates accessibility without polling market listings.
 Include all exclusive identities. A default playset is one Avatar or Unique,
 two Elites, three Exceptionals or four Ordinaries. Per-name overrides win.
-Price flags alone never change copy targets.
+Price selection never changes copy targets.
 
 ### ADR 5 — One active batch and recoverable writes
 
@@ -121,10 +120,22 @@ protect against stale plans and replay. Temporary execution storage is disposabl
 
 ### ADR 6 — Separate public data from private counts
 
-Build the catalog before release and cache prices by catalog version. Price eligible individual
-cards from exact regular Low matches and estimate others by set and rarity.
-Use integer USD cents. Leave missing prices explicit. Network access may
-vary by host. Preserve manual overrides and exclude third-party data from releases.
+Ship the catalog and fetch TCGCSV prices only for requested sets during
+monetary tasks. Every rarity uses an individual Normal quote in USD cents.
+An absent or ambiguous quote stays unpriced. Never substitute another metric.
+
+The profile supports optional per-card targets and a single TCGplayer field,
+for example `{"targets":{"Fireball":3},"priceField":"marketPrice"}`.
+Resolve `priceField` from temporary `pricing-session.json`, then
+`preferences.json`, then `lowPrice`. See `PRICE_FIELDS` in sorcery.py.
+Ignore legacy pricing keys. Session-only custom calculations cannot become
+profile settings.
+
+Use a fresh temporary data directory per chat and profile. Reuse bulk
+responses within that session by source timestamp. Derived quotes also
+require the same catalog version and price field. Keep quotes, manual
+amounts and monetary results out of Library, transaction state and releases.
+Recompute prices when preparing a purchase and review any changed terms.
 
 ### ADR 7 — Manual distribution during the pilot
 

@@ -152,16 +152,30 @@ def report(rows, priced):
     return result
 
 
+PRICE_FIELDS = ("lowPrice", "midPrice", "marketPrice", "directLowPrice", "highPrice")
+
+
+def price_field(preferences, session):
+    field = session.get("priceField", preferences.get("priceField", "lowPrice"))
+    if field not in PRICE_FIELDS:
+        raise ValueError("Unsupported TCGplayer price field")
+    return field
+
+
+def pricing():
+    def optional(name):
+        path = DATA / name
+        return read(path) if path.exists() else {}
+
+    preferences = optional("preferences.json")
+    session = optional("pricing-session.json")
+    return dict(targets=preferences.get("targets", {}),
+                priceField=price_field(preferences, session),
+                manual=session.get("manual", {}))
+
+
 def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
     rows = []
-    flagged = prices.get("flagged", [])
-    if not isinstance(flagged, list):
-        raise ValueError("Expected a list of flagged Exceptionals")
-    for n in flagged:
-        if key(n) in TOKENS:
-            continue
-        if n not in cards or cards[n][1] != "Exceptional":
-            raise ValueError(f"Review flagged Exceptional: {n}")
     cache = prices.get("_cache", {})
     stale = False
     if cache.get("stamp"):
@@ -172,24 +186,16 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
             continue
         edition, rarity = cards[name]
         have = owned.get(name, 0)
-        special = name in flagged
-        individual = special or rarity in ("Unique", "Elite", "Avatar")
         override = prices.get("targets", {}).get(name)
         target = TARGET[rarity] if override is None else amount(override, name)
         cents = None
         from_cache = False
-        source = "manual Low" if individual else "set average"
+        source = "manual"
         if priced and have < target:
-            if individual:
-                cents = prices.get("low", {}).get(name)
-            else:
-                cents = prices.get("averages", {}).get(edition, {}).get(rarity)
+            cents = prices.get("manual", {}).get(name)
             if cents is None:
                 from_cache = True
-                if individual:
-                    cents = cache.get("low", {}).get(name)
-                else:
-                    cents = cache.get("averages", {}).get(edition, {}).get(rarity)
+                cents = cache.get("quotes", {}).get(name)
                 source = cache.get("basis", "unavailable")
             if cents is not None:
                 amount(cents, name)
@@ -206,7 +212,7 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
         if priced:
             line = cents * take if cents is not None and take else None
             row.update(unit_cents=cents, line_cents=line, unit_usd=money(cents),
-                       line_usd=money(line), estimated=not individual,
+                       line_usd=money(line), estimated=False,
                        source=source if cents is not None else None)
         if cents is not None and (cents == 0 or cents >= 100000 or (from_cache and stale)):
             row["review_quote"] = True
@@ -240,7 +246,7 @@ def select_copies(plan, totals, excluded, sealed):
         raise ValueError("Unknown exclusion")
     rows = [r for r in plan["rows"] if key(r["name"]) not in excluded]
     if any(r["take"] is None for r in rows):
-        raise ValueError("Resolve flagged quotes or exclude unresolved cards")
+        raise ValueError("Resolve missing targets or exclude unresolved cards")
     for row in rows:
         if (type(row["take"]) is not int or row["take"] < 0
                 or row["take"] > row["offered"]

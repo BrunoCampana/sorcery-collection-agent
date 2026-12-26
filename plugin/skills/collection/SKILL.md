@@ -41,7 +41,7 @@ parent ID. Treat incomplete listings as uncertain.
 
 The profile folder contains inventory.csv and optional preferences.json.
 Use internal/state.json for the transaction, internal/backups/TX.bak for
-backups and internal/cache/ for persisted price caches. Create folders
+backups. Create folders
 only when needed for an authorized write. Check for absence first, create
 once and verify a unique matching folder and its returned ID under the
 intended parent. On uncertainty retry reads only. Resolve duplicates with
@@ -68,7 +68,7 @@ Never recreate a missing previously bound inventory.
 ### Creating a new Library file
 
 Ordinary Library create is sufficient. Conditional creation is optional.
-Use one setup session per profile. For the initial CSV, state, cache or backup:
+Use one setup session per profile. For the initial CSV, state or backup:
 
 1. Immediately before creating, search the selected parent for the exact filename.
    Proceed only on a successful search with zero matches. If a file appeared,
@@ -106,16 +106,28 @@ copies from regular expansions, then Standard Promo (including Dust), then
 Standard Alpha. Mention when a reference price represents a different
 printing from an explicitly offered variant. Never infer the owned edition
 from this preference. Include the four Dust Courts and Alpha exclusives.
-Read-only queries never write to Library. For optional canonical overrides
-stage preferences.json (legacy profile's prices.json) as data/prices.json
-(targets, flagged, low and averages
-in integer USD cents). Flag individual Exceptionals only by explicit request.
-For pricing use a private cached data/quotes.json matching the bundled
-catalogVersion. Refresh missing, legacy or mismatched quotes with python3
-scripts/sync_prices.py as a separate daily sync when network access permits.
-Reuse its data/tcgplayer-*.json files across runs in a private cache. Never
-bundle or publish snapshots. If unavailable, use manual quotes and report
-unpriced items. Never infer a zero price.
+Read-only queries never write to Library. Start with a fresh private data/
+directory per chat and profile. Stage preferences.json as data/preferences.json.
+For legacy prices.json retain only targets. When explicitly asked to save a
+default, preserve targets and update priceField using the Library write protocol.
+Only targets and priceField belong in saved pricing and collection settings.
+
+Use individual Normal USD prices for every rarity. Resolve priceField from
+data/pricing-session.json first, then preferences.json, then lowPrice.
+Other supported fields are marketPrice, midPrice, directLowPrice and highPrice.
+For a temporary request write only the session file. A request for a custom
+calculation applies only to this chat. Keep any explicit manual per-card
+amounts in the session file under manual, keyed by canonical name in USD cents.
+Clear obsolete manual amounts when switching methods.
+
+Only for monetary tasks run python3 scripts/sync_prices.py --set Beta
+(repeat --set for each needed reference edition) before pricing. Reuse
+data/quotes.json and data/tcgplayer-*.json only in this chat. Never upload
+these files or pricing-session.json to Library or reuse legacy price caches.
+Report the metric and source date. If refresh fails, discard temporary
+quotes.json and list missing prices separately. Never substitute zero or
+a different metric. Recheck the prepared subtotal against the approved
+terms and obtain renewed confirmation for changes before committing.
 
 ## Commands
 
@@ -123,8 +135,8 @@ Run python3 scripts/library.py ID VERSION COMMAND using the observed CSV ID
 and version. Check exit status and JSON. Never invent script output.
 
 - For an export run export in a fresh workspace and attach
-  data/sorcery-export.csv as a download. Keep the active Library file,
-  profile state and caches untouched. If attachments are unavailable,
+  data/sorcery-export.csv as a download. Keep the active Library file and
+  profile state untouched. If attachments are unavailable,
   direct the user to download the verified profile CSV from Library.
 - inspect validates counts. lookup data/query.csv returns owned quantities
   for requested names (use quantity 1). missing accepts --set and --rarity,
@@ -149,7 +161,7 @@ and version. Check exit status and JSON. Never invent script output.
   ID per segment. For a correction reuse that ID with --replace and supply
   the entire corrected segment. session.json holds parts and unresolved
   candidates. Resolve all questions before running plan when the lot is complete.
-- Show take, skips, estimated versus observed USD units, lines, subtotal,
+- Show take, skips, individual USD prices, lines, subtotal,
   unresolved targets and review flags. For pulls show binder, boxes and
   resell. Targets are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4.
   Individual quotes affect price only. Explicit targets win.

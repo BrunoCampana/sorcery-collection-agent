@@ -14,13 +14,13 @@ CARDS = {"A": ["Beta", "Exceptional"], "B": ["Beta", "Ordinary"]}
 class CollectionTests(unittest.TestCase):
     def test_individual_low_keeps_playset(self):
         for cents, expected in [(200, 3), (201, 3)]:
-            result = s.plan(CARDS, {}, {"A": 5}, {"flagged": ["A"], "low": {"A": cents}})
+            result = s.plan(CARDS, {}, {"A": 5}, {"manual": {"A": cents}})
             self.assertEqual(result["total_cents"], cents * expected)
 
-    def test_average_and_limit(self):
-        prices = {"low": {"B": 999}, "averages": {"Beta": {"Ordinary": 12}}}
+    def test_ordinary_and_limit(self):
+        prices = {"manual": {"B": 999}}
         result = s.plan(CARDS, {"B": 3}, {"B": 3}, prices)
-        self.assertEqual(result["total_cents"], 12)
+        self.assertEqual(result["total_cents"], 999)
         self.assertEqual(result["rows"][0]["surplus"], 2)
 
     def test_missing_quote(self):
@@ -34,16 +34,15 @@ class PolicyTests(unittest.TestCase):
                     rarity="Ordinary", printings=[dict(set="002", finish="Standard")])
             for n in names}})
         self.assertEqual(cards, {"Hero": ["Beta", "Avatar"]})
-        result = s.plan(cards, {}, dict.fromkeys(names, 3), {"low": {"Hero": 50}})
+        result = s.plan(cards, {}, dict.fromkeys(names, 3), {"manual": {"Hero": 50}})
         self.assertEqual(result["total_cents"], 50)
         self.assertEqual(result["rows"][0]["surplus"], 2)
 
     def test_exceptionals(self):
-        prices = {"averages": {"Beta": {"Exceptional": 400}}, "low": {"A": 300}}
-        self.assertEqual(s.plan(CARDS, {"A": 2}, {"A": 2}, prices)["total_cents"], 400)
-        prices["flagged"] = ["A"]
+        prices = {"manual": {"A": 300}}
+        self.assertEqual(s.plan(CARDS, {"A": 2}, {"A": 2}, prices)["total_cents"], 300)
         for cents, expected in [(200, 1), (201, 1), (None, 1)]:
-            prices["low"]["A"] = cents
+            prices["manual"]["A"] = cents
             result = s.plan(CARDS, {"A": 2}, {"A": 1}, prices)
             self.assertEqual(result["rows"][0]["take"], expected)
             if cents is None:
@@ -52,7 +51,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_pricing(self):
         cards = dict(CARDS, C=["Beta", "Elite"])
-        result = s.plan(cards, {"C": 1}, {"C": 3, "B": 2}, {"low": {"C": 125, "B": 12}})
+        result = s.plan(cards, {"C": 1}, {"C": 3, "B": 2}, {"manual": {"C": 125}})
         self.assertEqual(result["rows"][0]["line_usd"], "$1.25")
         self.assertEqual(result["unpriced"], ["B"])
         self.assertEqual(result["subtotal_cents"], 125)
@@ -67,11 +66,20 @@ class PolicyTests(unittest.TestCase):
                   for i, finish, value in [(0, "Foil", 42), (0, "Normal", 2.01),
                                            (1, "Normal", 0.1)]]
         groups = {23336: (products, prices)}
-        self.assertEqual(p.extract(CARDS, groups, [], "test", {23336: "Beta"}, {})["low"], {})
-        result = p.extract(CARDS, groups, ["A", "B"], "test", {23336: "Beta"}, {})
-        self.assertEqual(result["low"], {"A": 201})
-        self.assertEqual(result["averages"]["Beta"]["Ordinary"], 10)
+        result = p.extract(CARDS, groups, "test", {23336: "Beta"}, {})
+        self.assertEqual(result["quotes"], {"A": 201, "B": 10})
+        prices[1]["marketPrice"] = 3.50
+        result = p.extract(CARDS, groups, "test", {23336: "Beta"}, {}, "marketPrice")
+        self.assertEqual(result["quotes"], {"A": 350})
 
+    def test_price_field_precedence(self):
+        prefs = {"priceField": "marketPrice"}
+        self.assertEqual(s.price_field({}, {}), "lowPrice")
+        self.assertEqual(s.price_field(prefs, {}), "marketPrice")
+        self.assertEqual(s.price_field(prefs, {"priceField": "midPrice"}), "midPrice")
+        self.assertEqual(prefs, {"priceField": "marketPrice"})
+        with self.assertRaises(ValueError):
+            s.price_field({"priceField": "average"}, {})
 
     def test_snapshot_verification_failure(self):
         from unittest.mock import patch
@@ -143,6 +151,6 @@ class PolicyTests(unittest.TestCase):
         products = [dict(name="Mock Court", groupId=23514, categoryId=77, productId=1,
                          extendedData=[dict(name="Rarity", value="Promo")])]
         quotes = [dict(productId=1, subTypeName="Normal", lowPrice=2.75)]
-        result = p.extract(cards, {23514: (products, quotes)}, [], "test",
+        result = p.extract(cards, {23514: (products, quotes)}, "test",
                            {23514: "Promo"}, {("Promo", "Mock Court"): 1})
-        self.assertEqual(result["low"]["Mock Court"], 275)
+        self.assertEqual(result["quotes"]["Mock Court"], 275)

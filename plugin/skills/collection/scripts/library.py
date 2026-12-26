@@ -30,16 +30,22 @@ def capture(state, args, cards):
     return dict(copies=totals.total(), matched=totals, unresolved=unknown)
 
 
+def selection(plan):
+    """Only quantities and card names belong in durable purchase state."""
+    return {"rows": [{k: row[k] for k in ("name", "take", "target")}
+                     for row in plan["rows"]]}
+
+
 def run(args):
     catalog = s.load_catalog()
     cards = s.catalog(catalog)
     owned = s.counts(SOURCE, cards)
-    config = Path("data/prices.json")
-    prices = s.read(config) if config.exists() else {}
+    prices = s.pricing()
     quotes = Path("data/quotes.json")
     if quotes.exists():
         cached = s.read(quotes)
-        if cached.get("catalogVersion") == catalog["metadata"]["catalogVersion"]:
+        if (cached.get("catalogVersion") == catalog["metadata"]["catalogVersion"]
+                and cached.get("priceField") == prices["priceField"]):
             prices["_cache"] = cached
     action = args.action
     if action == "export":
@@ -96,7 +102,7 @@ def run(args):
             if state.get("unresolved") or not state.get("offer"):
                 raise ValueError("Resolve all captures first")
             result = s.plan(cards, owned, state["offer"], prices, sealed=sealed, priced=not sealed)
-            state["plan"] = result
+            state["plan"] = result if sealed else selection(result)
         elif action == "prepare" and state.get("plan"):
             if state.get("unresolved"):
                 raise ValueError("Resolve unknown names before confirming")
@@ -107,13 +113,20 @@ def run(args):
                 result = state["plan"]
             else:
                 excluded = [cards.aliases.get(s.key(name), name) for name in args.exclude]
-                result = s.select_copies(state["plan"], owned, excluded, sealed)
+                plan = state["plan"]
+                if not sealed:
+                    plan = s.plan(cards, owned, state["offer"], prices)
+                    if selection(plan) != selection(state["plan"]):
+                        raise ValueError("Targets changed. Review the plan again.")
+                    state["plan"] = selection(plan)
+                result = s.select_copies(plan, owned, excluded, sealed)
                 totals = owned.copy()
                 totals.update({r["name"]: r["take"] for r in result["rows"]})
             if totals == owned:
                 raise ValueError("No changes. Close with abandon.")
             s.write_snapshot(OUTPUT, totals, cards)
-            state.update(expected=totals, phase="prepared", result=result)
+            state.update(expected=totals, phase="prepared",
+                         result=result if importing or sealed else selection(result))
         else:
             raise ValueError("Invalid action for this batch or missing plan")
     s.save(STATE, state)
