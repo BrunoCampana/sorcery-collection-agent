@@ -11,6 +11,8 @@ Ask the agent to use your inventory to evaluate an offer, find gaps in your play
 - [Catalog cards from photos, dictation or text](#catalog-cards-from-photos-dictation-or-text)
 - [Check an offer and catalog your purchase](#check-an-offer-and-catalog-your-purchase)
 - [Catalog your booster pulls](#catalog-your-booster-pulls)
+- [Correct or remove cards](#correct-or-remove-cards)
+- [Look up card prices](#look-up-card-prices)
 - [Look up cards you own](#look-up-cards-you-own)
 - [Find missing cards and estimate the cost to finish](#find-missing-cards-and-estimate-the-cost-to-finish)
 - [Import or export your inventory](#import-or-export-your-inventory)
@@ -41,8 +43,8 @@ If you don’t see **Upload new version**, check the [ChatGPT plugin help page](
 
 #### Initial setup
 
-1. The agent checks for an existing inventory and guides you through setup in your language.
-2. Start with an empty inventory, continue using your existing one or import a CSV of cards you’ve already cataloged. You can use a Curiosa export or a spreadsheet saved as CSV with two columns named `card_name` and `quantity`.
+1. The agent checks for your inventory in the `sorcery-collection-agent` folder of your ChatGPT Library. If you already have one, it is ready to use, even if it contains no cards.
+2. If you are new, the agent introduces its main tasks and offers to start an empty collection or import a CSV. You can use a Curiosa export or a spreadsheet saved as CSV with two columns named `card_name` and `quantity`. You can also ask to start your collection by cataloging cards directly.
 3. For an import, review the counts and any skipped or unfamiliar cards. Confirm when the preview looks right.
 4. The agent verifies your inventory and reports the total number of copies and distinct card names.
 
@@ -88,10 +90,21 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 2. The agent checks your inventory and suggests which copies to put in your binder, which to store in your playset boxes and which to resell.
 3. Confirm which copies to record. You can include spare copies you plan to keep.
 
+### Correct or remove cards
+
+1. Say *“I sold two Fireballs. Remove them from my inventory.”* or *“Correct my Fireball count to three.”*
+2. The agent checks what you own and asks which printings are affected when needed. Review the proposed quantities and printing corrections.
+3. Confirm the adjustment. The agent updates only the affected cards and verifies your inventory.
+
 ### Look up cards you own
 
 1. Ask *“How many copies of Fireball and Avalon do I have?”*
 2. The agent checks your latest inventory and reports the count for each card.
+
+### Look up card prices
+
+1. Ask *“How much do three Fireballs and one Avalon cost?”* or ask for the price of a full playset.
+2. The agent looks up the Normal reference printing of each card, shows individual prices in USD and totals the requested copies. You do not need an inventory.
 
 ### Find missing cards and estimate the cost to finish
 
@@ -103,7 +116,7 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 
 1. To import, attach your CSV and say *“Show me how importing this file would change my inventory.”*
 2. The agent keeps any printing details in your Curiosa or plugin export. Review the preview, resolve unfamiliar names and confirm to save. If you already have an inventory, the import replaces it.
-3. To export, ask *“Export my inventory as a CSV file.”* The agent verifies the latest counts and gives you a downloadable copy.
+3. To export, ask *“Export my inventory as a CSV file.”* The agent verifies the latest counts and gives you a downloadable copy named `sorcery-collection-YYYY-MM-DD.csv`.
 
 ## For developers
 

@@ -87,9 +87,9 @@ class PolicyTests(unittest.TestCase):
             output = Path(folder) / "proposed.csv"
             with patch.object(s, "scan_inventory", return_value=({}, [], [])):
                 with self.assertRaisesRegex(ValueError, "Verification"):
-                    s.write_snapshot(output, {"A": 1}, CARDS)
+                    s.write_inventory(output, {("A",): 1}, CARDS)
             with self.assertRaises(FileExistsError):
-                s.write_snapshot(output, {"A": 2}, CARDS)
+                s.write_inventory(output, {("A",): 2}, CARDS)
 
     def test_catalog_scope(self):
         data = s.load_catalog()

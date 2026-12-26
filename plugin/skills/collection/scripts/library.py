@@ -1,10 +1,12 @@
 """Prepare local snapshots for versioned host Library operations."""
 import argparse
 import csv
+import hashlib
 import json
 import re
 import uuid
 from collections import Counter
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import sorcery as s
@@ -42,24 +44,28 @@ def selection(plan):
                      for row in plan["rows"]]}
 
 
-def inventory(path, cards):
-    rows, _, errors = s.scan_inventory(path, cards)
+def inventory(path, cards, *, reject_tokens=False):
+    rows, _, errors = s.scan_inventory(path, cards, reject_tokens=reject_tokens)
     if errors:
         raise ValueError(f"Review unknown names: {errors}")
     return rows
 
 
-def import_preview(path, cards, current, *, curiosa):
-    rows, excluded, errors = s.scan_inventory(path, cards, curiosa=curiosa)
+def snapshot_report(rows, current):
     totals = s.totals_by_name(rows)
     owned = s.totals_by_name(current)
-    result = dict(names=len(totals), copies=totals.total(), previous_copies=owned.total(),
-                  excluded=excluded, unresolved=errors, added=dict(totals-owned),
-                  removed=dict(owned-totals), changed=rows != current,
-                  printing_details_changed=(
-                      {row: qty for row, qty in rows.items() if len(row) > 1} !=
-                      {row: qty for row, qty in current.items() if len(row) > 1}
-                  ))
+    return dict(names=len(totals), copies=totals.total(), previous_copies=owned.total(),
+                added=dict(totals-owned), removed=dict(owned-totals), changed=rows != current,
+                printing_details_changed=(
+                    {row: qty for row, qty in rows.items() if len(row) > 1} !=
+                    {row: qty for row, qty in current.items() if len(row) > 1}
+                ))
+
+
+def import_preview(path, cards, current, *, curiosa):
+    rows, excluded, errors = s.scan_inventory(path, cards, curiosa=curiosa)
+    result = snapshot_report(rows, current)
+    result.update(excluded=excluded, unresolved=errors)
     return rows, result
 
 
@@ -71,10 +77,35 @@ def decode_rows(rows):
     return Counter({tuple(row): qty for row, qty in rows})
 
 
+def adjustment_digest(rows, binding):
+    """Bind a reviewed snapshot to the original inventory identity and contents."""
+    content = json.dumps(dict(binding=binding, rows=encode_rows(rows)),
+                         sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
+def adjustment_preview(args, cards, current, binding):
+    removed = inventory(args.remove, cards, reject_tokens=True) if args.remove else Counter()
+    added = inventory(args.add, cards, reject_tokens=True) if args.add else Counter()
+    if not removed and not added:
+        raise ValueError("Supply at least one copy to remove or add")
+    unavailable = removed - current
+    if unavailable:
+        raise ValueError(f"Removal must match existing printing rows and quantities: {encode_rows(unavailable)}")
+    rows = current - removed + added
+    result = snapshot_report(rows, current)
+    actual_removed, actual_added = current - rows, rows - current
+    affected = set(s.totals_by_name(actual_removed)) | set(s.totals_by_name(actual_added))
+    before, after = s.totals_by_name(current), s.totals_by_name(rows)
+    result.update(removed_rows=encode_rows(actual_removed), added_rows=encode_rows(actual_added),
+                  quantities={name: dict(before=before[name], after=after[name])
+                              for name in sorted(affected)},
+                  preview_digest=adjustment_digest(rows, binding))
+    return rows, result
+
+
 def captured_rows(state):
-    if "captured_rows" in state:
-        return decode_rows(state["captured_rows"])
-    return Counter({(name,): qty for name, qty in state["offer"].items()})
+    return decode_rows(state["captured_rows"])
 
 
 def confirmed_copies(state, args, cards):
@@ -200,6 +231,15 @@ def run(args):
     action = args.action
     if action == "preferences":
         return manage_preferences(args, cards)
+    if action == "prices":
+        requested = s.counts(args.csv, cards)
+        if not requested:
+            raise ValueError("Supply at least one eligible card")
+        if args.sets_only:
+            editions = {cards[name][0] for name in requested}
+            return dict(sets=[edition for edition in s.SETS if edition in editions],
+                        requested=requested)
+        return s.price_lookup(cards, requested, load_prices(catalog))
     if action == "preview-import":
         current = inventory(SOURCE, cards) if SOURCE.exists() else Counter()
         rows, result = import_preview(args.csv, cards, current, curiosa=args.curiosa)
@@ -210,10 +250,14 @@ def run(args):
             result.update(file=str(OUTPUT), digest=s.digest(OUTPUT))
         return result
 
-    current = inventory(SOURCE, cards)
+    current = inventory(SOURCE, cards, reject_tokens=action in ("preview-adjust", "adjust"))
     owned = s.totals_by_name(current)
+    if action == "preview-adjust":
+        binding = dict(identity=args.identity, version=args.version, before=s.digest(SOURCE))
+        return adjustment_preview(args, cards, current, binding)[1]
     if action == "export":
-        output = Path("data/sorcery-export.csv")
+        exported_on = args.date or datetime.now(timezone.utc).date()
+        output = Path(f"data/sorcery-collection-{exported_on.isoformat()}.csv")
         s.write_inventory(output, current, cards)
         return dict(file=str(output), names=len(owned), copies=owned.total())
     if action == "inspect":
@@ -231,17 +275,12 @@ def run(args):
     if action == "resume":
         if state.get("phase") != "prepared" or any(state[k] != v for k, v in binding.items()):
             raise ValueError("Cannot resume against a different inventory")
-        if "expected_rows" in state:
-            s.write_inventory(OUTPUT, decode_rows(state["expected_rows"]), cards)
-        else:
-            s.write_snapshot(OUTPUT, Counter(state["expected"]), cards)
+        s.write_inventory(OUTPUT, decode_rows(state["expected_rows"]), cards)
         return dict(transaction=state["transaction"], result=state["result"])
     if action == "verify":
         if state.get("phase") != "prepared" or state["version"] == args.version:
             raise ValueError("Expected a prepared transaction and a new version")
-        matches = (decode_rows(state["expected_rows"]) == current if "expected_rows" in state
-                   else state["expected"] == owned)
-        if not matches:
+        if decode_rows(state["expected_rows"]) != current:
             raise ValueError("Readback mismatch. Reconcile before retrying.")
         receipt = dict(transaction=state["transaction"], identity=args.identity,
                        version=args.version, copies=owned.total(), phase="verified")
@@ -261,13 +300,21 @@ def run(args):
         sealed = state["mode"] == "sealed"
         cataloging = state["mode"] == "catalog"
         importing = state["mode"] in ("import", "curiosa")
-        if action == "capture" and not importing:
+        adjusting = state["mode"] == "adjust"
+        if action == "capture" and not (importing or adjusting):
             result = capture(state, args, cards)
         elif action == "snapshot" and importing:
             rows, result = import_preview(args.csv, cards, current,
                                           curiosa=state["mode"] == "curiosa")
             state.update(snapshot_rows=encode_rows(rows), unresolved=result["unresolved"], plan=result)
-        elif action == "plan" and not importing:
+        elif action == "adjust" and adjusting:
+            rows, result = adjustment_preview(args, cards, current, binding)
+            if result["preview_digest"] != args.preview_digest:
+                raise ValueError("Adjustment changed since preview. Review a new preview.")
+            if not result["changed"]:
+                raise ValueError("No changes. Close with abandon.")
+            state.update(snapshot_rows=encode_rows(rows), plan=result)
+        elif action == "plan" and not (importing or adjusting):
             if state.get("unresolved") or not state.get("offer"):
                 raise ValueError("Resolve all captures first")
             if cataloging:
@@ -280,21 +327,22 @@ def run(args):
         elif action == "prepare" and state.get("plan"):
             if state.get("unresolved"):
                 raise ValueError("Resolve unknown names before confirming")
-            if args.keep and importing:
+            if args.keep and (importing or adjusting):
                 raise ValueError("--keep is unavailable for snapshot replacement")
             if args.agreed_amount and state["mode"] != "offer":
                 raise ValueError("--agreed-amount is only for purchases")
-            if importing:
-                rows = (decode_rows(state["snapshot_rows"]) if "snapshot_rows" in state
-                        else Counter({(n,): q for n, q in state["snapshot"].items()}))
-                if args.exclude or not rows:
+            if importing or adjusting:
+                rows = decode_rows(state["snapshot_rows"])
+                if args.exclude:
+                    raise ValueError("Review a new snapshot instead of using --exclude")
+                if importing and not rows:
                     raise ValueError("Review a complete nonempty snapshot")
-                totals = s.totals_by_name(rows)
                 result = state["plan"]
+                if adjusting and adjustment_digest(rows, binding) != result["preview_digest"]:
+                    raise ValueError("Adjustment does not match the approved preview")
             else:
                 kept = confirmed_copies(state, args, cards)
                 rows = current + kept
-                totals = s.totals_by_name(rows)
                 added = s.totals_by_name(kept)
                 result = dict(added=dict(added), copies=kept.total())
                 if state["mode"] == "offer":
@@ -302,7 +350,7 @@ def run(args):
             if rows == current:
                 raise ValueError("No changes. Close with abandon.")
             s.write_inventory(OUTPUT, rows, cards)
-            state.update(expected=totals, expected_rows=encode_rows(rows), phase="prepared",
+            state.update(expected_rows=encode_rows(rows), phase="prepared",
                          result=selection(result) if state["mode"] == "offer" else result)
         else:
             raise ValueError("Invalid action for this batch or missing plan")
@@ -315,19 +363,32 @@ def main():
     parser.add_argument("identity")
     parser.add_argument("version")
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("inspect", "export", "plan", "verify", "abandon", "resume"):
+    for name in ("inspect", "plan", "verify", "abandon", "resume"):
         commands.add_parser(name)
-    commands.add_parser("begin").add_argument("mode", choices=["offer", "catalog", "sealed", "import", "curiosa"])
+    commands.add_parser("export").add_argument(
+        "--date", type=date.fromisoformat, metavar="YYYY-MM-DD",
+        help="collector's local date (default: current UTC date)")
+    commands.add_parser("begin").add_argument(
+        "mode", choices=["offer", "catalog", "sealed", "import", "curiosa", "adjust"])
     for name in ("lookup", "snapshot", "capture"):
         command = commands.add_parser(name)
         command.add_argument("csv", type=Path)
         if name == "capture":
             command.add_argument("part")
             command.add_argument("--replace", action="store_true")
+    prices = commands.add_parser("prices")
+    prices.add_argument("csv", type=Path)
+    prices.add_argument("--sets-only", action="store_true")
     preview = commands.add_parser("preview-import")
     preview.add_argument("csv", type=Path)
     preview.add_argument("--curiosa", action="store_true")
     preview.add_argument("--stage-new", action="store_true")
+    for name in ("preview-adjust", "adjust"):
+        command = commands.add_parser(name)
+        command.add_argument("--remove", type=Path, metavar="CSV")
+        command.add_argument("--add", type=Path, metavar="CSV")
+        if name == "adjust":
+            command.add_argument("--preview-digest", required=True)
     prepare = commands.add_parser("prepare")
     prepare.add_argument("--agreed-amount", nargs=2, metavar=("AMOUNT", "CURRENCY"))
     choice = prepare.add_mutually_exclusive_group()

@@ -118,10 +118,10 @@ def totals_by_name(rows):
     return totals
 
 
-def scan_inventory(path, cards, *, curiosa=False):
+def scan_inventory(path, cards, *, curiosa=False, reject_tokens=False):
     columns = ["Card Name", "Quantity"] if curiosa else HEADER
     names = {key(n): n for n in cards}
-    names.update(getattr(cards, "aliases", {}))
+    names.update(cards.aliases)
     totals = Counter()
     excluded, unmatched = [], []
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -137,15 +137,17 @@ def scan_inventory(path, cards, *, curiosa=False):
                 raise ValueError(f"Malformed row {rows.line_num}")
             raw = row[columns[0]].strip()
             slug = key(row["Card Slug"]) if curiosa else ""
-            tokens = getattr(cards, "tokens", TOKENS)
+            tokens = cards.tokens
             if key(raw) in tokens or slug and slug in tokens:
+                if reject_tokens:
+                    raise ValueError(f"Tokens cannot be adjusted: {raw}")
                 continue
             count = row[columns[1]].strip()
             if not count.isdecimal() or int(count) < 1:
                 raise ValueError(f"Invalid quantity on row {rows.line_num}")
             item = dict(row=rows.line_num, name=raw, quantity=int(count))
             name = names.get(key(raw))
-            by_slug = getattr(cards, "slugs", {}).get(slug)
+            by_slug = cards.slugs.get(slug)
             if name and by_slug and name != by_slug:
                 unmatched.append(dict(item, suggestions=[name, by_slug]))
                 continue
@@ -158,7 +160,7 @@ def scan_inventory(path, cards, *, curiosa=False):
             if detail_columns:
                 details[-1] = row[detail_columns[-1]]
             if curiosa and any(details[:3]):
-                matches = [printing for printing in getattr(cards, "printings", {}).get(name, [])
+                matches = [printing for printing in cards.printings[name]
                            if all(not value or key(value) == key(actual)
                                   for value, actual in zip(details[:3], printing))]
                 if len(matches) == 1:
@@ -220,6 +222,33 @@ def pricing(*, priced=True):
                 manual=session.get("manual", {}))
 
 
+def price_lookup(cards, requested, prices):
+    """Quote requested quantities, independent of holdings and copy targets."""
+    cache = prices.get("_cache", {})
+    stamp = cache.get("stamp")
+    if not stamp or not timedelta(0) <= (
+            datetime.now(timezone.utc) - datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z")
+    ) <= timedelta(hours=48):
+        cache = {}
+    rows = []
+    for name, quantity in requested.items():
+        edition, rarity = cards[name]
+        cents = cache.get("quotes", {}).get(name)
+        if cents is not None:
+            amount(cents, name)
+        line = cents * quantity if cents else None
+        rows.append(dict(name=name, edition=edition, rarity=rarity, quantity=quantity,
+                         unit_cents=cents or None, line_cents=line,
+                         unit_usd=money(cents or None), line_usd=money(line)))
+    unpriced = [r["name"] for r in rows if r["unit_cents"] is None]
+    subtotal = sum(r["line_cents"] or 0 for r in rows)
+    total = None if unpriced else subtotal
+    return dict(rows=rows, currency="USD", price_field=prices["priceField"],
+                stamp=cache.get("stamp"), basis=cache.get("basis"),
+                unpriced=unpriced, subtotal_cents=subtotal, total_cents=total,
+                subtotal_usd=money(subtotal), total_usd=money(total))
+
+
 def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
     rows = []
     cache = prices.get("_cache", {})
@@ -268,11 +297,6 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-
-
-def write_snapshot(inventory, totals, cards):
-    """Stage and verify a new CSV in the isolated workspace."""
-    write_inventory(inventory, Counter({(name,): qty for name, qty in totals.items()}), cards)
 
 
 def write_inventory(inventory, rows, cards):

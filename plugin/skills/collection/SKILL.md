@@ -1,6 +1,6 @@
 ---
 name: collection
-description: Use for Sorcery Contested Realm onboarding, collection imports and exports, card counts, photos, dictated offers, sealed pulls, confirmed purchases and missing cards.
+description: Use for Sorcery Contested Realm onboarding, collection imports and exports, card counts, photos, dictated offers, sealed pulls, inventory corrections and removals, single card prices, confirmed purchases and missing cards.
 ---
 
 Respond in the user's language. Use the host's authorized Library operations
@@ -24,31 +24,67 @@ and version. Check exit status and JSON. Never invent output.
 ### Start or resume
 
 On first use or setup request, check host capabilities, inventory and state.
-Guide one decision at a time. For existing inventories run inspect and report
-“You have {copies} copies across {names} distinct cards.” For open batches
-offer “Would you like to pick up where you left off?”
+Guide one decision at a time.
 
-For new profiles explain Library storage and default playset counts.
-“Your inventory lives in your ChatGPT Library. By default, the goal is one
-playset per card, counting reprints together.” Unless already decided, ask
-with only the language changed by default.
+An existing inventory, including an empty one, means setup is complete.
+If the user requests a specific task, continue directly with its workflow
+while respecting Existing files and batch state. Otherwise, run inspect
+and report the verified counts. If a batch is unfinished, first offer
+“Would you like to pick up where you left off?” Respect Commit protocol
+for prepared transactions. When there is no unfinished batch to resume,
+offer the following menu:
 
+> You have {copies} copies across {names} distinct cards.
+>
+> What would you like to do today?
+>
+> - Catalog cards.
+> - Sort booster pulls.
+> - Correct or remove cards.
+> - Check my collection or see what's missing.
+> - Look up card prices.
+> - Evaluate an offer.
+> - Export my inventory.
+
+For new profiles, follow read-only requests without setup. For a general
+start or a task that needs setup, explain Library storage and default
+playset goals. When the user has not already chosen how to start, introduce
+the agent and offer these choices:
+
+> I'm your personal agent for managing your Sorcery TCG collection.
+>
+> What can I do for you?
+>
+> - Catalog your cards from photos, voice or text.
+> - Help you decide what to keep after opening boosters.
+> - Check your collection and show what's missing from your playsets.
+> - Check card prices, evaluate offers, estimate costs and record your purchases.
+>
+> Your inventory lives in your ChatGPT Library. By default, the goal is
+> one playset per card, counting reprints together.
+>
 > How would you like to start?
 >
 > 1. Import an existing collection.
 > 2. Start a collection from scratch.
 
 Accept numbers or natural replies. Keep supplied files, photos and lists.
-Attachments alone never authorize setup. Verify the bundled catalog first.
+If the user explicitly requests starting a new collection by cataloging
+cards, treat that as authorization to create an empty inventory and then
+continue cataloging. Do not ask for the setup choice or an additional
+confirmation of empty creation. Attachments alone and read-only requests
+never authorize setup. Verify the bundled catalog first.
 
 - For imports follow Import inventory before creating files.
-- Only for an explicit empty start, recheck CSV and state absence. Create
+- For an authorized empty start, recheck CSV and state absence. Create
   a header-only card_name,quantity CSV and bind to its verified ID. Run
-  inspect on readback and report counts. “Your inventory is ready. Whenever
-  you like, send a photo or tell me the card names and quantities.”
+  inspect on readback and report counts. “Your inventory is ready.” If no
+  cards or other task have been supplied, add “Whenever you like, send a
+  photo or tell me the card names and quantities.”
 
-Continue any supplied task directly or suggest a first lookup. Setup
-requires no purchase.
+Continue any supplied task directly, including capturing cards already
+provided. Still require explicit confirmation before recording those copies.
+Setup requires no purchase.
 
 ### Import inventory
 
@@ -91,9 +127,12 @@ quantity columns.”
 ### Export inventory
 
 If discovery confirms no inventory, say “I haven’t found an inventory to
-export yet.” Otherwise run export in a fresh workspace.
+export yet.” Otherwise run export in a fresh workspace, with --date YYYY-MM-DD
+using the collector's local date when available. Without it, the script uses
+the current UTC date.
 
-- Attach data/sorcery-export.csv and say “Here’s your inventory as a CSV,
+- Attach the dated sorcery-collection-YYYY-MM-DD.csv from the returned file
+  path and say “Here’s your inventory as a CSV,
   with {copies} copies across {names} distinct cards.”
 - If attachments are unavailable and the inventory is verified, say
   “You can download your inventory CSV directly from your ChatGPT Library.”
@@ -112,6 +151,34 @@ export yet.” Otherwise run export in a fresh workspace.
   metric and source date. If any price is missing, say “The quoted copies
   total {subtotal}. There are {unpriced_copies} copies without a price.”
 
+### Look up card prices
+
+1. Handle standalone price requests without setup, inventory reads or batch
+   changes, including when a batch is open. Resolve card names and quantities
+   from the request; default to one copy per name or the default playset
+   quantity when asked for a full playset. Do not use owned counts or personal
+   copy targets. Direct requests for the cost of missing copies to Check
+   holdings and missing cards instead.
+2. Write data/query.csv with card_name,quantity and run
+   python3 scripts/library.py - - prices data/query.csv --sets-only to
+   validate names and obtain the required reference sets. Clarify unknown
+   names, then rerun. Quote only Normal reference printings; if another
+   edition or finish is requested, explain the limitation rather than
+   silently substituting a reference quote.
+3. Read the selected profile's saved preferences, if present, into
+   data/preferences.json without creating any Library files. Clear a stale
+   local copy when absence is verified. Use the effective price indicator,
+   or the explicitly requested indicator for this conversation (never save
+   it without a request). Apply Pricing for the returned sets, then run
+   python3 scripts/library.py - - prices data/query.csv. Standalone market
+   quotes use the source prices, not manual offer estimates.
+4. Show the reference edition, unit price and requested quantity. For multiple
+   copies or cards, give line totals and the overall total or quoted subtotal
+   if any prices are missing. Include the price indicator, USD and source
+   date. Try “{name} ({edition}, Normal) is {unit_price} per copy. The
+   requested copies total {total}, using {indicator} as of {date}.” List
+   unavailable prices separately. No confirmation or Library write is needed.
+
 ### Catalog cards and sort pulls
 
 1. Use begin catalog to register owned cards or begin sealed to sort pulls.
@@ -128,6 +195,51 @@ export yet.” Otherwise run export in a fresh workspace.
    rows, use prepare --keep data/keep.csv with the exact confirmed rows and
    quantities. Ask which rows to keep when the selection is ambiguous.
    After verification say “I recorded {copies} copies in your inventory.”
+
+### Correct or remove cards
+
+1. Discover the verified inventory and state. If no inventory exists, say
+   “I haven't found an inventory to correct.” Do not create one. If its
+   contents are invalid, stop for reconciliation rather than inventing
+   a replacement. Do not overwrite an unrelated active batch.
+2. Resolve the requested change against data/current.csv. Distinguish a
+   removal (“I sold two Fireballs”) from an absolute quantity correction
+   (“I have two Fireballs, not five”) and a change to collection targets.
+   For a printing or identity correction, remove the incorrect rows and
+   add the corrected rows together. Preserve unaffected fields, but only
+   keep a printing ID when it is valid for the corrected identity and
+   printing. Leave unknown details blank.
+   If a partial removal or correction spans multiple printing rows, ask
+   which copies are affected unless the supplied details identify them
+   unambiguously. Try “You have {variants}. Which copies should I remove?”
+   Never remove more than the actual owned quantity or silently choose
+   a printing.
+3. Write data/remove.csv and/or data/add.csv in the inventory row format,
+   with positive quantities. Removal rows must match the actual existing
+   rows, including all recorded printing details and notes. To change an
+   absolute total, calculate the difference from the verified current
+   count; to remove every copy, include all matching rows. Do not edit
+   current.csv. Use preview-adjust --remove data/remove.csv --add data/add.csv,
+   omitting the unused flag. Show the affected names, quantities before and
+   after, and any printing changes using removed_rows and added_rows.
+   If changed is false, no write is needed. Ask “Remove {copies} copies of
+   {name}? You would have {remaining} left.” For other adjustments, ask
+   “Confirm these inventory corrections?” If the result is empty, clearly
+   say “This will leave your inventory empty. Confirm?” Keep the approved
+   files and returned preview_digest fixed until explicit confirmation.
+4. After approval, reload the current inventory and state, require the
+   same observed ID, version and contents, and run begin adjust, then
+   adjust with the same --remove and/or --add flags and
+   --preview-digest DIGEST from the approved preview. Persist the state
+   after each mutation. If the preview no longer matches, stop and review
+   a new preview before proceeding. Use prepare and Commit protocol.
+   An explicitly confirmed adjustment can produce a header-only inventory;
+   never delete the inventory file or clear its preferences. Ordinary
+   import rules for empty snapshots are unchanged.
+5. After verified readback, report the actual affected quantities from
+   the confirmed adjustment and the resulting inventory counts. Try
+   “Removed {copies} copies of {name}. You now have {remaining}.”
+   Do not treat a correction as a purchase or fetch prices.
 
 ### Evaluate offers and record purchases
 
@@ -152,10 +264,9 @@ export yet.” Otherwise run export in a fresh workspace.
 ### Manage preferences
 
 1. Discover the profile and read its optional preferences.json with its ID
-   and version. Stage it as data/preferences.json. If only legacy prices.json
-   exists, stage only its targets. Clear any stale local copy when neither
-   exists. Run preferences to show saved targets, defaults, and saved and
-   effective price fields. Use placeholders for the positional ID and version
+   and version. Stage it as data/preferences.json. Clear any stale local copy
+   when it does not exist. Run preferences to show saved targets, defaults,
+   and saved and effective price fields. Use placeholders for the positional ID and version
    when there is no inventory. Try “Your saved price indicator is {saved}.
    This conversation uses {effective}.”
 2. For a price change with unclear scope, ask “Use {indicator} in this
@@ -182,8 +293,8 @@ export yet.” Otherwise run export in a fresh workspace.
 ### Card identity and goals
 
 Scripts load the read-only bundled data/catalog.json, including tokens and
-printed aliases. Ignore tokens and legacy catalog caches. Keep the full
-catalog out of the conversation and Library. For missing announced cards,
+printed aliases. Ignore tokens. Keep the full catalog out of the
+conversation and Library. For missing announced cards,
 check spelling and plugin version. Never guess or download a replacement.
 
 Count all editions and finishes together by canonical name. Default targets
@@ -225,7 +336,7 @@ Clear obsolete manual amounts when switching methods.
 Only for monetary tasks run python3 scripts/sync_prices.py --set Beta
 (repeat --set for each needed reference edition) before pricing. Reuse
 data/quotes.json and data/tcgplayer-*.json only in this chat. Never upload
-these files or pricing-session.json to Library or reuse legacy price caches.
+these files or pricing-session.json to Library.
 Report the metric and source date. If refresh fails, discard temporary
 quotes.json and list missing prices separately. Never substitute zero or
 a different metric. If the user approves a purchase using a quoted subtotal,
@@ -237,7 +348,7 @@ directly when the user supplies them.
 Use a fresh isolated workspace with data/ per invocation. Keep temporary
 pricing files private to the same chat and profile.
 
-Use "main" by default. Resolve the exact private folder "Sorcery Collection Agent"
+Use "main" by default. Resolve the exact private folder "sorcery-collection-agent"
 in the user's Library root. Use it directly for main. For another profile,
 resolve profiles/PROFILE beneath it, using a single lowercase alphanumeric
 slug with optional internal hyphens. Resolve each path component by exact
@@ -252,13 +363,7 @@ once and verify a unique matching folder and its returned ID under the
 intended parent. On uncertainty retry reads only. Resolve duplicates with
 the user before proceeding.
 
-Also check the Library root for the exact legacy sorcery-PROFILE.csv and
-sorcery-PROFILE-state.json before setup or resuming. If only a legacy
-inventory exists, continue using its original ID and legacy state location.
-Keep legacy backups named sorcery-PROFILE-TX.bak. If both layouts contain
-inventory or state for the same profile, or state lacks its inventory,
-stop and reconcile. Never copy, move or replace a legacy profile during
-discovery. Exclude exports, backups and the persistence PoC.
+If state lacks its inventory, stop and reconcile.
 
 For an existing inventory, verify any state's identity against the CSV ID.
 Read latest stable ID, version and complete contents into data/current.csv.
@@ -299,7 +404,8 @@ instruction.
 
 ### Commit protocol
 
-Wait for explicit confirmation of purchases, additions or snapshot replacement.
+Wait for explicit confirmation of purchases, additions, corrections, removals
+or snapshot replacement.
 Use prepare with repeated --exclude NAME for omissions. For a preview run
 on a disposable copy and discard its state. For the confirmed run start
 with fresh current.csv and session.json. Persist prepared state first and

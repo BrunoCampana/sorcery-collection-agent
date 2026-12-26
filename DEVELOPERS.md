@@ -3,6 +3,18 @@
 Sorcery Collection Agent handles end-to-end collecting tasks. The pilot
 ships as a skills-only ChatGPT plugin.
 
+## Further documentation
+
+- [Business flows](docs/business-flows.md) — the twelve collector-facing
+  workflows, from the end-user and developer perspectives, including business
+  rules, data lifecycles and implementation assessments.
+- [Architecture review](docs/architecture-review.md) — the 0.3.0 architecture
+  assessment and possible future improvements.
+
+Keep top-level Markdown documents in uppercase (for example, `README.md` and
+`DEVELOPERS.md`). Put detailed reference and review documents in `docs/` using
+lowercase, hyphen-separated filenames.
+
 ## Development and release
 
 Use Python 3.10+ with the standard library. Run from the repository root.
@@ -43,8 +55,9 @@ creation, retry reads only. Existing files still require version checks.
 
 1. Resolve one profile CSV and state file. Check identity and read the latest
    versions. Bind an open transaction to inventory ID, version and digest.
-2. Capture named segments or preview a complete snapshot. Corrections replace
-   a segment. Each mutation persists state with an expected-version check.
+2. Capture named segments, preview a complete snapshot or preview exact
+   inventory adjustments. Capture corrections replace a segment. Each
+   mutation persists state with an expected-version check.
 3. Review a deterministic plan. After confirmation, prepare a separate CSV
    and persist expected quantities before touching the authoritative CSV.
 4. Back up the original, recheck state and replace the existing CSV using
@@ -84,8 +97,9 @@ ambiguous evidence with the collector before committing changes.
 ChatGPT Library provides cross-chat persistence. Inventory rows require
 `card_name` and a positive integer `quantity`. The extended CSV adds
 `set,finish,product,printing_id,printed_at,notes`. Missing values stay blank.
-Two-column inventories remain readable. The same card can have several
-rows with different details, which count together toward a playset. Exports
+Inventories without printing details use the two-column format. The same
+card can have several rows with different details, which count together
+toward a playset. Exports
 preserve these rows and subsequent additions preserve their details.
 
 Curiosa imports use the bundled catalog to resolve names, printed aliases
@@ -99,12 +113,24 @@ runs locally before any Library writes. The first import creates the final
 CSV directly. Replacement uses the existing version check, backup and
 readback. Readback verification compares quantities and printing details.
 
+Inventory adjustments use the same CSV row schema for exact removals and
+additions. `preview-adjust --remove FILE --add FILE` is read-only and returns
+the before/after quantities, changed printing rows and a digest binding the
+resulting snapshot to the current inventory ID, version and content hash.
+Either file may be omitted. Removals must be a subset of the existing rows;
+an identity or printing correction can remove and add rows atomically.
+After confirmation, `begin adjust` and `adjust --preview-digest DIGEST` with
+the same files bind the approved result to the transaction. `prepare`
+validates that digest again and follows the existing backup and commit
+protocol. An adjustment can remove the last copy without deleting the
+inventory; ordinary imports still require a nonempty snapshot.
+
 The host resolves the private Library folder by name and parent ID on each
 visit. The default profile uses the following layout. Additional profiles
 repeat the same layout under `profiles/<slug>/` inside this folder.
 
 ```text
-Sorcery Collection Agent/
+sorcery-collection-agent/
 ├── inventory.csv
 ├── preferences.json
 └── internal/
@@ -115,16 +141,18 @@ Sorcery Collection Agent/
 Create optional files and folders on demand. The skill stages inventory,
 preferences and state as current.csv, preferences.json and session.json in the
 temporary data/ directory. The bundled catalog stays in the plugin.
-Read-only discovery never creates folders. Existing root-level
-`sorcery-<profile>.csv` inventories retain their IDs and legacy state paths.
-Reconcile duplicate layouts or orphaned state before writing.
+Read-only discovery never creates folders. Reconcile duplicate names or
+orphaned state before writing. A verified inventory, including an empty
+one, completes setup. An explicit request to start a collection by cataloging
+cards authorizes initial creation, but not recording the cards without
+confirmation.
 
 ### ADR 4 — Name-based policy
 
 Count every owned finish and edition toward one playset per canonical name.
-Curiosa imports aggregate these counts in the two-column inventory. This
-loses variant details. Tokens are excluded. Prefer Standard printings in
-the configured expansion order, then Promo and finally Alpha. If no Standard
+Curiosa imports preserve printing details and aggregate counts by canonical
+name for playset calculations. Tokens are excluded. Prefer Standard
+printings in the configured expansion order, then Promo and finally Alpha. If no Standard
 printing exists, use the same set order across available finishes. This
 stable priority approximates accessibility without polling market listings.
 Include all exclusive identities. A default playset is one Avatar or Unique,
@@ -143,12 +171,19 @@ Ship the catalog and fetch TCGCSV prices only for requested sets during
 monetary tasks. Every rarity uses an individual Normal quote in USD cents.
 An absent or ambiguous quote stays unpriced. Never substitute another metric.
 
+Standalone price lookup does not read inventory or transaction state.
+Run `library.py - - prices FILE --sets-only` to resolve requested names and
+reference sets, refresh those sets with sync_prices.py, then run
+`library.py - - prices FILE` for unit and line prices, source metadata and
+totals. Quantities come from the query CSV, not owned counts or targets.
+Only fresh reference-printing market quotes are used; specific editions,
+foil prices and manual offer estimates are outside this lookup.
+
 The profile supports optional per-card targets and a single TCGplayer field,
 for example `{"targets":{"Fireball":3},"priceField":"marketPrice"}`.
 Resolve `priceField` from temporary `pricing-session.json`, then
 `preferences.json`, then `lowPrice`. See `PRICE_FIELDS` in sorcery.py.
-Ignore legacy pricing keys. Session-only custom calculations cannot become
-profile settings.
+Session-only custom calculations cannot become profile settings.
 
 Use a fresh temporary data directory per chat and profile. Reuse bulk
 responses within that session by source timestamp. Derived quotes also
@@ -171,8 +206,8 @@ Local tests cannot establish mobile permissions or host behavior.
 The [catalog](plugin/skills/collection/data/catalog.json) is a read-only
 Python input resolved relative to the installed skill. Every profile uses
 the same file. Onboarding, matching, inventory validation and gap reports
-work offline. Legacy Library catalog caches are ignored. A plugin upgrade
-delivers new cards. Prices and user preferences have separate lifecycles.
+work offline. A plugin upgrade delivers new cards. Prices and user
+preferences have separate lifecycles.
 
 | Object | Fields and meaning |
 | --- | --- |

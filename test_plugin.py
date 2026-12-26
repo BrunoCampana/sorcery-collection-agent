@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -82,7 +83,8 @@ class PluginTests(unittest.TestCase):
         receipt = state.read_bytes()
         self.assertEqual(self.invoke("lookup", self.part, version="2"), {"A": 1, "B": 1})
         self.invoke("missing", "--cost", version="2")
-        exported = self.invoke("export", version="2")
+        exported = self.invoke("export", "--date", "2026-12-26", version="2")
+        self.assertEqual(exported["file"], "data/sorcery-collection-2026-12-26.csv")
         self.assertEqual(exported["copies"], 2)
         copy = self.root / exported["file"]
         self.assertEqual(copy.read_bytes(), self.current.read_bytes())
@@ -90,6 +92,58 @@ class PluginTests(unittest.TestCase):
         self.invoke("begin", "import", version="2")
         preview = self.invoke("snapshot", copy, version="2")["result"]
         self.assertEqual((preview["added"], preview["removed"]), ({}, {}))
+
+    def test_export_date_defaults_to_utc_and_rejects_invalid_dates(self):
+        self.invoke("export", "--date", "2026-02-30", fail=True)
+        self.assertEqual(list(self.data.glob("sorcery-collection-*.csv")), [])
+        before = datetime.now(timezone.utc).date()
+        result = self.invoke("export")
+        after = datetime.now(timezone.utc).date()
+        self.assertIn(result["file"], {
+            f"data/sorcery-collection-{date.isoformat()}.csv"
+            for date in (before, after)
+        })
+        self.assertTrue((self.root / result["file"]).exists())
+
+    def test_standalone_prices_without_inventory(self):
+        self.current.unlink()
+        self.part.write_text("card_name,quantity\na,7\nA,1\nB,2\nFrog,3\n")
+        (self.data / "preferences.json").write_text(
+            '{"targets":{"A":0},"priceField":"marketPrice"}')
+        (self.data / "pricing-session.json").write_text(
+            '{"priceField":"midPrice","manual":{"A":1}}')
+        self.assertEqual(self.invoke("prices", self.part, "--sets-only", identity="-", version="-"),
+                         {"sets": ["Beta"], "requested": {"A": 8, "B": 2}})
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+        (self.data / "quotes.json").write_text(json.dumps(dict(
+            catalogVersion="test", priceField="midPrice", stamp=stamp,
+            basis="TCGCSV Normal midPrice", quotes={"A": 25, "B": 100})))
+        before = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        result = self.invoke("prices", self.part, identity="-", version="-")
+        self.assertEqual((result["total_cents"], result["price_field"], result["stamp"]),
+                         (400, "midPrice", stamp))
+        self.assertEqual([(r["quantity"], r["unit_cents"], r["line_cents"]) for r in result["rows"]],
+                         [(8, 25, 200), (2, 100, 200)])
+        self.assertEqual({p.name: p.read_bytes() for p in self.data.iterdir()}, before)
+
+    def test_standalone_prices_missing_and_stale_quotes(self):
+        self.invoke("begin", "catalog")
+        state = (self.data / "session.json").read_bytes()
+        quotes = self.data / "quotes.json"
+        cache = dict(catalogVersion="test", priceField="lowPrice",
+                     stamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z"),
+                     quotes={"A": 25})
+        quotes.write_text(json.dumps(cache))
+        result = self.invoke("prices", self.part)
+        self.assertEqual((result["subtotal_cents"], result["total_cents"], result["unpriced"]),
+                         (25, None, ["B"]))
+        cache["stamp"] = "2000-01-01T00:00:00+0000"
+        quotes.write_text(json.dumps(cache))
+        result = self.invoke("prices", self.part)
+        self.assertEqual(result["unpriced"], ["A", "B"])
+        self.assertEqual((self.data / "session.json").read_bytes(), state)
+        self.part.write_text("card_name,quantity\nUnknown,1\n")
+        self.invoke("prices", self.part, "--sets-only", fail=True)
 
     def test_purchase_records_actual_printings_and_uses_agreed_amount(self):
         header = "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
@@ -287,6 +341,62 @@ class PluginTests(unittest.TestCase):
         self.assertFalse(self.current.exists())
         self.assertFalse((self.data / "session.json").exists())
 
+    def test_empty_inventory_inspection_is_read_only(self):
+        self.current.write_text("card_name,quantity\n")
+        before = self.current.read_bytes()
+        files = set(self.data.iterdir())
+        result = self.invoke("inspect")
+        self.assertEqual((result["copies"], result["names"]), (0, 0))
+        self.assertEqual(set(self.data.iterdir()), files)
+        self.assertEqual(self.current.read_bytes(), before)
+        self.current.unlink()
+        self.invoke("inspect", fail=True)
+        self.assertFalse(self.current.exists())
+
+    def test_capture_requires_printing_rows(self):
+        self.invoke("begin", "catalog")
+        self.invoke("capture", self.part, "photo")
+        self.invoke("plan")
+        path = self.data / "session.json"
+        state = json.loads(path.read_text())
+        del state["captured_rows"]
+        path.write_text(json.dumps(state))
+        before = path.read_bytes()
+        self.invoke("prepare", fail=True)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse((self.data / "proposed.csv").exists())
+
+    def test_prepared_state_requires_printing_rows(self):
+        self.invoke("begin", "catalog")
+        self.invoke("capture", self.part, "photo")
+        self.invoke("plan")
+        self.invoke("prepare")
+        proposed = self.data / "proposed.csv"
+        content = proposed.read_bytes()
+        proposed.unlink()
+        path = self.data / "session.json"
+        state = json.loads(path.read_text())
+        del state["expected_rows"]
+        path.write_text(json.dumps(state))
+        before = path.read_bytes()
+        self.invoke("resume", fail=True)
+        self.assertFalse(proposed.exists())
+        self.current.write_bytes(content)
+        self.invoke("verify", version="2", fail=True)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_import_state_requires_printing_rows(self):
+        self.invoke("begin", "import")
+        self.invoke("snapshot", self.part)
+        path = self.data / "session.json"
+        state = json.loads(path.read_text())
+        del state["snapshot_rows"]
+        path.write_text(json.dumps(state))
+        before = path.read_bytes()
+        self.invoke("prepare", fail=True)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse((self.data / "proposed.csv").exists())
+
     def test_unknown_and_stale_import(self):
         self.invoke("begin", "import")
         self.part.write_text("card_name,quantity\nUnknown,1\n")
@@ -296,6 +406,121 @@ class PluginTests(unittest.TestCase):
         self.invoke("snapshot", self.part)
         self.current.write_text("card_name,quantity\nA,4\n")
         self.invoke("prepare", fail=True)
+
+    def test_adjust_removal_preserves_other_printing_rows_and_recovers(self):
+        header = "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
+        self.current.write_text(header + "A,3,Beta,Standard,Booster,a-standard,,Box\n"
+                                "A,1,Beta,Foil,Booster,a-foil,,Binder\n"
+                                "B,1,,,,,,\n")
+        self.part.write_text(header + "A,2,Beta,Standard,Booster,a-standard,,Box\n")
+        before = self.current.read_bytes()
+        preview = self.invoke("preview-adjust", "--remove", self.part)
+        self.assertEqual((preview["previous_copies"], preview["copies"]), (5, 3))
+        self.assertEqual(preview["removed"], {"A": 2})
+        self.assertEqual(preview["quantities"], {"A": {"before": 4, "after": 2}})
+        state = self.data / "session.json"
+        proposed = self.data / "proposed.csv"
+        self.assertFalse(state.exists())
+        self.assertFalse(proposed.exists())
+        self.invoke("begin", "adjust")
+        self.invoke("adjust", "--remove", self.part,
+                    "--preview-digest", preview["preview_digest"])
+        self.invoke("prepare")
+        self.assertEqual(self.current.read_bytes(), before)
+        content = proposed.read_bytes()
+        self.assertIn(b"A,1,Beta,Standard,Booster,a-standard,,Box", content)
+        self.assertIn(b"A,1,Beta,Foil,Booster,a-foil,,Binder", content)
+        self.assertIn(b"B,1,,,,,,", content)
+        self.invoke("verify", version="2", fail=True)
+        proposed.unlink()
+        self.invoke("resume")
+        self.assertEqual(proposed.read_bytes(), content)
+        self.current.write_bytes(content)
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 3)
+        self.assertEqual(json.loads(state.read_text())["phase"], "verified")
+
+    def test_adjust_identity_and_printing_correction_is_atomic(self):
+        header = "card_name,quantity,set,finish,product,printing_id,printed_at,notes\n"
+        self.current.write_text(header + "A,2,Beta,Standard,Booster,,,Box\n"
+                                "B,1,Beta,Standard,Booster,,,Binder\n")
+        self.part.write_text(header + "A,1,Beta,Standard,Booster,,,Box\n"
+                             "B,1,Beta,Standard,Booster,,,Binder\n")
+        add = self.data / "add.csv"
+        add.write_text(header + "B,1,,,,,,\nB,1,Beta,Foil,Booster,,,Binder\n")
+        flags = ("--remove", self.part, "--add", add)
+        preview = self.invoke("preview-adjust", *flags)
+        self.assertEqual(preview["quantities"], {"A": {"before": 2, "after": 1},
+                                                  "B": {"before": 1, "after": 2}})
+        self.assertEqual(preview["previous_copies"], preview["copies"])
+        self.assertTrue(preview["printing_details_changed"])
+        self.assertEqual(sum(q for _, q in preview["removed_rows"]), 2)
+        self.assertEqual(sum(q for _, q in preview["added_rows"]), 2)
+        self.invoke("begin", "adjust")
+        self.invoke("adjust", *flags, "--preview-digest", preview["preview_digest"])
+        self.invoke("prepare")
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 3)
+        self.assertEqual(self.current.read_text(), header +
+                         "A,1,Beta,Standard,Booster,,,Box\n"
+                         "B,1,,,,,,\nB,1,Beta,Foil,Booster,,,Binder\n")
+
+    def test_adjust_last_copy_leaves_empty_inventory_but_empty_import_is_blocked(self):
+        self.current.write_text("card_name,quantity\nA,1\n")
+        self.part.write_text("card_name,quantity\n")
+        self.invoke("begin", "import")
+        self.invoke("snapshot", self.part)
+        self.invoke("prepare", fail=True)
+        self.invoke("abandon")
+        self.part.write_text("card_name,quantity\nA,1\n")
+        preview = self.invoke("preview-adjust", "--remove", self.part)
+        self.assertEqual((preview["copies"], preview["names"]), (0, 0))
+        self.invoke("begin", "adjust")
+        self.invoke("adjust", "--remove", self.part,
+                    "--preview-digest", preview["preview_digest"])
+        self.invoke("prepare")
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertEqual(self.current.read_text(), "card_name,quantity\n")
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 0)
+
+    def test_adjust_rejects_invalid_and_unavailable_rows(self):
+        for line in ("A,3", "B,1", "A,-1", "A,0", "Unknown,1", "Frog,1"):
+            self.part.write_text("card_name,quantity\n" + line + "\n")
+            self.invoke("preview-adjust", "--remove", self.part, fail=True)
+        self.part.write_text("card_name,quantity\nFrog,1\n")
+        self.invoke("preview-adjust", "--add", self.part, fail=True)
+        self.invoke("preview-adjust", fail=True)
+        self.assertFalse((self.data / "session.json").exists())
+        self.assertFalse((self.data / "proposed.csv").exists())
+
+    def test_adjust_requires_approved_preview_and_unchanged_inventory(self):
+        self.part.write_text("card_name,quantity\nA,1\n")
+        preview = self.invoke("preview-adjust", "--remove", self.part)
+        self.current.write_text("card_name,quantity\nA,3\n")
+        self.invoke("begin", "adjust", version="2")
+        self.invoke("adjust", "--remove", self.part,
+                    "--preview-digest", preview["preview_digest"], version="2", fail=True)
+        self.invoke("prepare", version="2", fail=True)
+        preview = self.invoke("preview-adjust", "--remove", self.part, version="2")
+        self.part.write_text("card_name,quantity\nA,2\n")
+        self.invoke("adjust", "--remove", self.part,
+                    "--preview-digest", preview["preview_digest"], version="2", fail=True)
+        self.invoke("capture", self.part, "part", version="2", fail=True)
+        self.invoke("snapshot", self.part, version="2", fail=True)
+        self.assertFalse((self.data / "proposed.csv").exists())
+
+    def test_adjust_noop_and_add_only_quantity_correction(self):
+        self.part.write_text("card_name,quantity\nA,1\n")
+        self.assertFalse(self.invoke("preview-adjust", "--remove", self.part,
+                                     "--add", self.part)["changed"])
+        preview = self.invoke("preview-adjust", "--add", self.part)
+        self.assertEqual(preview["quantities"], {"A": {"before": 2, "after": 3}})
+        self.invoke("begin", "adjust")
+        self.invoke("adjust", "--add", self.part,
+                    "--preview-digest", preview["preview_digest"])
+        self.invoke("prepare", "--exclude", "A", fail=True)
+        self.invoke("prepare")
+        self.current.write_bytes((self.data / "proposed.csv").read_bytes())
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 3)
 
     def test_unpriced_and_exclusion(self):
         self.set_cards({"A": ["Beta", "Exceptional"], "B": ["Beta", "Elite"]})
