@@ -1032,16 +1032,18 @@
         {
           "finish": "Foil",
           "id": "cmt86e5sg082qnwcyk5q2f8z0",
+          "printedName": "Apurrentice Wizard",
           "product": "WelcomeKit",
           "set": "999",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 715989
         },
         {
           "finish": "Standard",
           "id": "cmt86e6nu0838nwcycoq2vepz",
+          "printedName": "Apurrentice Wizard",
           "product": "WelcomeKit",
           "set": "999",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 715988
         }
       ],
       "rarity": "Ordinary",
@@ -1885,7 +1887,7 @@
           "id": "cmt85zt1n01kcnwcyjlum9izn",
           "product": "PreconstructedDeck",
           "set": "001",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 521519
         },
         {
           "finish": "Rainbow",
@@ -1914,7 +1916,7 @@
           "id": "cmt85zutk01ldnwcy9vcon14g",
           "product": "PreconstructedDeck",
           "set": "001",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 521526
         },
         {
           "finish": "Rainbow",
@@ -1943,7 +1945,7 @@
           "id": "cmt85zwlf01mdnwcy9vmm00eq",
           "product": "PreconstructedDeck",
           "set": "001",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 521527
         },
         {
           "finish": "Rainbow",
@@ -1972,7 +1974,7 @@
           "id": "cmt85zyda01ncnwcykk05ypcv",
           "product": "PreconstructedDeck",
           "set": "001",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 521532
         },
         {
           "finish": "Rainbow",
@@ -11704,16 +11706,18 @@
         {
           "finish": "Foil",
           "id": "cmt86e7j8083onwcyjbc4mh9w",
+          "printedName": "Grandmeowster Wizard",
           "product": "WelcomeKit",
           "set": "999",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 715991
         },
         {
           "finish": "Standard",
           "id": "cmt86e8eu0847nwcyvy8kdr98",
+          "printedName": "Grandmeowster Wizard",
           "product": "WelcomeKit",
           "set": "999",
-          "tcgplayerProductId": null
+          "tcgplayerProductId": 715990
         }
       ],
       "rarity": "Elite",
@@ -31810,8 +31814,8 @@
     }
   },
   "metadata": {
-    "catalogVersion": "2026.12.1",
-    "generatedAt": "2026-12-26T17:18:35.429238+00:00",
+    "catalogVersion": "2026.12.2",
+    "generatedAt": "2026-12-26T18:15:43.726053+00:00",
     "schemaVersion": 1,
     "source": "https://api.sorcerytcg.com/api/cards"
   },

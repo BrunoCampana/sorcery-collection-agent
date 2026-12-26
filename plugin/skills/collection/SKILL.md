@@ -19,8 +19,8 @@ batch. If a previous binding exists but its file is missing, stop for recovery.
 Read-only requests never trigger automatic setup.
 
 For a new profile ask whether to start empty or upload an existing collection.
-Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain the regular
-card scope, default goals and Library storage. Help identify the format
+Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain playset
+counting, default goals and Library storage. Help identify the format
 from its headers. Ask for a corrected file when unsupported. Check that the bundled
 catalog is available before creating the initial CSV. Follow the setup checks below.
 For imports use the snapshot workflow, explain exclusions and removals,
@@ -100,8 +100,12 @@ Use the read-only bundled data/catalog.json relative to this skill. The
 scripts load it automatically, including token names. Keep the full catalog
 out of the conversation and Library. Ignore legacy catalog caches. If an
 announced card is missing, check the spelling and installed plugin version.
-Never guess names or download a replacement at runtime. Treat Promo and
-Dust printings as reference data outside regular collection goals.
+Never guess names or download a replacement at runtime. Count all owned finishes and editions toward one playset per canonical
+name. Resolve printed aliases through the bundled catalog. Prefer Standard
+copies from regular expansions, then Standard Promo (including Dust), then
+Standard Alpha. Mention when a reference price represents a different
+printing from an explicitly offered variant. Never infer the owned edition
+from this preference. Include the four Dust Courts and Alpha exclusives.
 Read-only queries never write to Library. For optional canonical overrides
 stage preferences.json (legacy profile's prices.json) as data/prices.json
 (targets, flagged, low and averages
@@ -147,8 +151,8 @@ and version. Check exit status and JSON. Never invent script output.
   candidates. Resolve all questions before running plan when the lot is complete.
 - Show take, skips, estimated versus observed USD units, lines, subtotal,
   unresolved targets and review flags. For pulls show binder, boxes and
-  resell. Targets are Avatar/Unique 1, Elite 2, Exceptional 4, Ordinary 5.
-  Flagged Exceptionals above 200 cents target 3. Explicit targets win.
+  resell. Targets are Avatar/Unique 1, Elite 2, Exceptional 3, Ordinary 4.
+  Individual quotes affect price only. Explicit targets win.
 - To replace a snapshot use begin curiosa for a Curiosa export or begin
   import for two-column CSV, then snapshot data/input.csv. Preserve the
   original. Review accepted counts, exclusions, additions, removals and

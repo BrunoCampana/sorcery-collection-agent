@@ -57,10 +57,11 @@ Select the plugin, attach a photo and try *“Help me catalog these cards.”* I
 - **Storage.** Your inventory is a digital record of the cards in your collection and how many copies you own. The agent saves it as a CSV file in your ChatGPT Library and reads it again in new chats.
 - **Privacy.** Only ChatGPT has your data (your collection). No other application will access it.
 - **Portability.** You can export your inventory as a CSV file and import it again later. A confirmed import replaces the inventory for that profile.
-- **Counting.** Regular cards with the same name count together across editions. Tokens are ignored. The Curiosa importer skips foils and promotional sets.
-- **Goals.** The default targets include your binder copy. They are one Avatar or Unique, two Elites, four Exceptionals and five Ordinaries per name.
+- **Counting.** All editions and finishes count toward one playset per card. For example, Apurrentice Wizard counts as Apprentice Wizard. Tokens are ignored.
+- **Goals.** By default, the agent aims for one playset of every card. That means one Avatar or Unique, two Elites, three Exceptionals and four Ordinaries per name.
+- **Editions.** The agent prefers regular sets for purchases, includes exclusive promos such as the Dust Courts and uses Alpha when it’s the only standard printing.
 - **Prices.** The agent uses regular TCGplayer Low prices in USD for Avatars, Uniques and Elites, and set averages for Ordinaries and Exceptionals. It lists missing prices separately.
-- **Exceptions.** You can request individual pricing for specific Exceptionals. Their target drops to three when the individual Low exceeds $2.
+- **Exceptions.** You can request individual pricing for specific Exceptionals. You can also set a custom copy target for any card.
 - **Updates.** The agent handles one batch at a time. It asks for confirmation before updating your inventory, backs up the previous counts and verifies the new ones.
 - **Data sources.** The agent uses the [official Sorcery API](https://api.sorcerytcg.com/api/cards) for the card catalog and [TCGCSV](https://tcgcsv.com/docs) for daily TCGplayer Low prices.
 

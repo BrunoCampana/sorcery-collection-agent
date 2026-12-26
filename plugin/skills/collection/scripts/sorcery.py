@@ -1,4 +1,4 @@
-"""Plan and record regular Sorcery card acquisitions."""
+"""Plan and record Sorcery card acquisitions."""
 import csv
 from datetime import datetime, timedelta, timezone
 import difflib
@@ -13,8 +13,8 @@ from pathlib import Path
 
 DATA = Path("data")
 CATALOG = Path(__file__).resolve().parent.parent / "data" / "catalog.json"
-SETS = ["Beta", "Arthurian Legends", "Dragonlord", "Gothic", "Frost Mage Vs. Lavamancer"]
-TARGET = {"Unique": 1, "Elite": 2, "Exceptional": 4, "Ordinary": 5, "Avatar": 1}
+SETS = ["Beta", "Arthurian Legends", "Dragonlord", "Gothic", "Frost Mage Vs. Lavamancer", "Promo", "Alpha"]
+TARGET = {"Unique": 1, "Elite": 2, "Exceptional": 3, "Ordinary": 4, "Avatar": 1}
 TOKENS = {"lance", "skeleton", "footsoldier", "foot soldier"}
 CURIOSA = ["Card Name", "Card Slug", "Quantity", "Set Name", "Printed At",
            "Product", "Finish", "Notes"]
@@ -54,9 +54,17 @@ def load_catalog():
     return data
 
 
+class CardIndex(dict):
+    """Canonical targets plus alternate names printed on individual cards."""
+
+    def __init__(self):
+        super().__init__()
+        self.aliases = {}
+
+
 def catalog(data):
-    """Project official printings onto the regular collection policy."""
-    result = {}
+    """Select one reference edition for each playable identity."""
+    result = CardIndex()
     seen = set()
     for card in data["cards"].values():
         name = card["name"]
@@ -67,12 +75,20 @@ def catalog(data):
             continue
         editions = {data["sets"][p["set"]]["name"] for p in card["printings"]
                     if p["finish"] == "Standard"}
+        if not editions:
+            editions = {data["sets"][p["set"]]["name"] for p in card["printings"]}
         edition = next((s for s in SETS if s in editions), None)
-        if edition:
-            rarity = "Avatar" if card["category"] == "Avatar" else card["rarity"]
-            if rarity not in TARGET:
-                raise ValueError(f"Unknown rarity for {name}")
-            result[name] = [edition, rarity]
+        rarity = "Avatar" if card["category"] == "Avatar" else card["rarity"]
+        if not edition or rarity not in TARGET:
+            raise ValueError(f"Review printing or rarity for {name}")
+        result[name] = [edition, rarity]
+        for printing in card["printings"]:
+            if printing.get("printedName"):
+                alias = key(printing["printedName"])
+                if result.aliases.setdefault(alias, name) != name:
+                    raise ValueError(f"Ambiguous printed name: {alias}")
+    if seen.intersection(result.aliases):
+        raise ValueError("Printed alias conflicts with a canonical name")
     if not result:
         raise ValueError("Empty catalog")
     return result
@@ -81,6 +97,7 @@ def catalog(data):
 def scan(path, cards, *, curiosa=False):
     columns = ["Card Name", "Quantity"] if curiosa else HEADER
     names = {key(n): n for n in cards}
+    names.update(getattr(cards, "aliases", {}))
     totals = Counter()
     excluded, unmatched = [], []
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -99,11 +116,7 @@ def scan(path, cards, *, curiosa=False):
             if not count.isdecimal() or int(count) < 1:
                 raise ValueError(f"Invalid quantity on row {rows.line_num}")
             item = dict(row=rows.line_num, name=raw, quantity=int(count))
-            if curiosa and key(row["Finish"]) != "standard":
-                excluded.append(dict(item, reason="Finish", value=row["Finish"]))
-            elif curiosa and key(row["Set Name"]) not in {key(s) for s in SETS}:
-                excluded.append(dict(item, reason="Set Name", value=row["Set Name"]))
-            elif key(raw) not in names:
+            if key(raw) not in names:
                 guesses = difflib.get_close_matches(key(raw), names)
                 unmatched.append(dict(item, suggestions=[names[g] for g in guesses]))
             else:
@@ -166,7 +179,7 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
         cents = None
         from_cache = False
         source = "manual Low" if individual else "set average"
-        if (priced and have < target) or (special and override is None and have < 4):
+        if priced and have < target:
             if individual:
                 cents = prices.get("low", {}).get(name)
             else:
@@ -180,13 +193,9 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
                 source = cache.get("basis", "unavailable")
             if cents is not None:
                 amount(cents, name)
-            if special and override is None:
-                target = None if cents is None else (3 if cents > 200 else 4)
-        take = None
-        if target is not None:
-            take = max(0, target - have)
-            if count is not None:
-                take = min(take, count)
+        take = max(0, target - have)
+        if count is not None:
+            take = min(take, count)
         row = dict(name=name, edition=edition, rarity=rarity, owned=have,
                    target=target, take=take)
         if count is not None:
@@ -194,8 +203,6 @@ def plan(cards, owned, offer, prices, *, priced=True, sealed=False):
         if sealed and take is not None:
             binder = int(have == 0 and take > 0)
             row.update(binder=binder, boxes=take-binder, resell=count-take)
-        if special and not priced and cents is not None:
-            row.update(threshold_cents=cents, source=source)
         if priced:
             line = cents * take if cents is not None and take else None
             row.update(unit_cents=cents, line_cents=line, unit_usd=money(cents),

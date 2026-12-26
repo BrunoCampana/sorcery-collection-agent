@@ -58,6 +58,12 @@ def product_index(offline):
     return index
 
 
+PRINTED_NAMES = {
+    ("apprentice_wizard", "WelcomeKit"): "Apurrentice Wizard",
+    ("grandmaster_wizard", "WelcomeKit"): "Grandmeowster Wizard",
+}
+
+
 def generate(records, index):
     sets, cards = {}, {}
     seen = set()
@@ -82,7 +88,13 @@ def generate(records, index):
         for p in prints:
             code, finish = p["set"], p["finish"]
             channel = p["product"] if code == "999" else None
-            ids = index.get((code, name, finish, channel), set())
+            printed = PRINTED_NAMES.get((slug, p["product"]))
+            if printed:
+                p["printedName"] = printed
+            product_name = printed or name
+            if code == "001" and p["product"] == "PreconstructedDeck":
+                product_name += " (Preconstructed Deck)"
+            ids = index.get((code, product_name, finish, channel), set())
             if counts[code, finish] == 1 and len(ids) == 1:
                 p["tcgplayerProductId"] = next(iter(ids))
         cards[slug] = dict(name=name, type=engine["type"], category=engine["category"],
@@ -105,7 +117,7 @@ def validate_update(old, result):
         raise ValueError("Incomplete regular catalog")
     if old and s.catalog(old).keys() - active.keys():
         raise ValueError("Previously eligible names lost. Review inventory compatibility.")
-    print(len(cards), "cards,", len(active), "regular names")
+    print(len(cards), "cards,", len(active), "playset names")
     for code, edition in result["sets"].items():
         if old.get("sets", {}).get(code) != edition:
             print("Set", code, edition)

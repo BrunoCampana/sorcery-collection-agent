@@ -40,17 +40,25 @@ def regular_ids(data):
 
 def extract(cards, groups, flagged, stamp, editions, product_ids):
     low, averages, samples = {}, {}, {}
-    for group, (products, prices) in groups.items():
-        edition = editions[group]
+    by_edition = defaultdict(list)
+    for group in groups:
+        by_edition[editions[group]].append(group)
+    for edition, group_ids in by_edition.items():
+        products = []
+        prices = []
+        for group in group_ids:
+            items, quotes = groups[group]
+            if any(p["categoryId"] != 77 or p["groupId"] != group for p in items):
+                raise ValueError("Unexpected product group")
+            products.extend(items)
+            prices.extend(quotes)
         normal = defaultdict(list)
         for price in prices:
             if price["subTypeName"] == "Normal":
                 normal[price["productId"]].append(price["lowPrice"])
         matches = defaultdict(list)
         for product in products:
-            if product["categoryId"] != 77 or product["groupId"] != group:
-                raise ValueError("Unexpected product group")
-            name = product["name"]
+            name = product["name"].removesuffix(" (Preconstructed Deck)")
             if key(name) in TOKENS or name not in cards or cards[name][0] != edition:
                 continue
             expected = product_ids.get((edition, name))
@@ -59,7 +67,10 @@ def extract(cards, groups, flagged, stamp, editions, product_ids):
             rarity = cards[name][1]
             label = next((d["value"] for d in product["extendedData"]
                           if d["name"] == "Rarity"), None)
-            if label == "Promo" or (rarity != "Avatar" and rarity != label):
+            if edition == "Promo":
+                if expected is None:
+                    continue
+            elif label == "Promo" or (rarity != "Avatar" and rarity != label):
                 continue
             matches[name].extend(normal[product["productId"]])
         buckets = defaultdict(list)
@@ -96,7 +107,7 @@ def main():
     config = DATA / "prices.json"
     flagged = read(config).get("flagged", []) if config.exists() else []
     names = {r["groupId"]: r["name"] for r in snapshot("tcgplayer/77/groups", stamp)}
-    if any(key(names.get(g, "")).replace(".", "") != key(name).replace(".", "")
+    if any(g not in names or (name != "Promo" and key(names.get(g, "")).replace(".", "") != key(name).replace(".", ""))
            for g, name in editions.items()):
         raise ValueError("Review Sorcery group IDs")
     groups = {g: (snapshot(f"tcgplayer/77/{g}/products", stamp),

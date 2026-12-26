@@ -103,10 +103,15 @@ Reconcile duplicate layouts or orphaned state before writing.
 
 ### ADR 4 — Name-based policy
 
-Canonical names unify reprints. Prefer Beta, then the configured set order.
-Exclude tokens by category and known aliases. Use regular cards and configurable
-targets, including the binder copy. Reports measure progress toward those
-targets. Checking the contents of a sealed product requires a separate deck list.
+Count every owned finish and edition toward one playset per canonical name.
+Curiosa imports aggregate these counts in the two-column inventory. This
+loses variant details. Tokens are excluded. Prefer Standard printings in
+the configured expansion order, then Promo and finally Alpha. If no Standard
+printing exists, use the same set order across available finishes. This
+stable priority approximates accessibility without polling market listings.
+Include all exclusive identities. A default playset is one Avatar or Unique,
+two Elites, three Exceptionals or four Ordinaries. Per-name overrides win.
+Price flags alone never change copy targets.
 
 ### ADR 5 — One active batch and recoverable writes
 
@@ -152,7 +157,8 @@ printing in set priority order. Category Token always wins over rarity.
 Avatar is a target class. Rarity comes from the card engine. Each printing
 refers to one set. A distribution channel such as Dust belongs in product.
 A card can have both a promo printing and an eligible regular printing.
-Count its regular copies once by name.
+Count all copies together. Optional printedName aliases on printings are
+curated in update_catalog.py and must resolve to one canonical identity.
 
 During generation, join TCGCSV category 77 by reviewed group, exact name
 (with the Foil label removed for foils), finish and promo channel. Leave
@@ -169,7 +175,7 @@ as additional triggers. These checks are maintainer tasks.
 
 | Event | Action |
 | --- | --- |
-| New set | Check official code, finish, name and pricing group. Review SETS and append eligible sets after existing priorities. Test reprints and price coverage. |
+| New set | Check official code, finish, name and pricing group. Review SETS and insert regular sets before Promo and Alpha. Test reprints and price coverage. |
 | New promo or Dust reward | Refresh when the official API lists the printing. Preserve its exact set and product. Review new slugs separately from alternate versions of existing names. |
 | Store listing precedes API | Record the discrepancy for follow-up. Wait for official metadata before adding the printing. Restocks and price changes alone require no catalog release. |
 | Correction or removal | Inspect slug, name and printing changes. Resolve inventory compatibility before accepting a rename, disappearance or eligibility change. |

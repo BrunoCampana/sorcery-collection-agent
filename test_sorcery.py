@@ -12,14 +12,14 @@ CARDS = {"A": ["Beta", "Exceptional"], "B": ["Beta", "Ordinary"]}
 
 
 class CollectionTests(unittest.TestCase):
-    def test_threshold(self):
-        for cents, expected in [(200, 4), (201, 3)]:
+    def test_individual_low_keeps_playset(self):
+        for cents, expected in [(200, 3), (201, 3)]:
             result = s.plan(CARDS, {}, {"A": 5}, {"flagged": ["A"], "low": {"A": cents}})
             self.assertEqual(result["total_cents"], cents * expected)
 
     def test_average_and_limit(self):
         prices = {"low": {"B": 999}, "averages": {"Beta": {"Ordinary": 12}}}
-        result = s.plan(CARDS, {"B": 4}, {"B": 3}, prices)
+        result = s.plan(CARDS, {"B": 3}, {"B": 3}, prices)
         self.assertEqual(result["total_cents"], 12)
         self.assertEqual(result["rows"][0]["surplus"], 2)
 
@@ -40,14 +40,14 @@ class PolicyTests(unittest.TestCase):
 
     def test_exceptionals(self):
         prices = {"averages": {"Beta": {"Exceptional": 400}}, "low": {"A": 300}}
-        self.assertEqual(s.plan(CARDS, {"A": 3}, {"A": 2}, prices)["total_cents"], 400)
+        self.assertEqual(s.plan(CARDS, {"A": 2}, {"A": 2}, prices)["total_cents"], 400)
         prices["flagged"] = ["A"]
-        for cents, expected in [(200, 1), (201, 0), (None, None)]:
+        for cents, expected in [(200, 1), (201, 1), (None, 1)]:
             prices["low"]["A"] = cents
-            result = s.plan(CARDS, {"A": 3}, {"A": 1}, prices)
+            result = s.plan(CARDS, {"A": 2}, {"A": 1}, prices)
             self.assertEqual(result["rows"][0]["take"], expected)
             if cents is None:
-                self.assertEqual(result["unresolved"], ["A"])
+                self.assertEqual(result["unpriced"], ["A"])
                 self.assertIsNone(result["total_cents"])
 
     def test_pricing(self):
@@ -88,7 +88,7 @@ class PolicyTests(unittest.TestCase):
         cards = s.catalog(data)
         self.assertEqual(cards["Fireball"], ["Beta", "Exceptional"])
         self.assertNotIn("Frog", cards)
-        self.assertNotIn("Avatar of Air", cards)
+        self.assertEqual(cards["Avatar of Air"], ["Alpha", "Avatar"])
         self.assertTrue(any(p["product"] == "Dust" for card in data["cards"].values()
                             for p in card["printings"]))
 
@@ -120,3 +120,29 @@ class PolicyTests(unittest.TestCase):
         card["printings"] = [p for p in card["printings"] if p["product"] != "Dust"]
         with self.assertRaisesRegex(ValueError, "lost printings"):
             validate_update(old, new)
+
+    def test_playsets_and_printed_names(self):
+        cards = s.catalog(s.load_catalog())
+        self.assertEqual(cards["Erik's Curiosa"], ["Alpha", "Unique"])
+        self.assertEqual(cards["Apprentice Wizard"], ["Beta", "Ordinary"])
+        courts = ["Court of Equity", "Mobbed Court", "Mock Court", "Overflowing Court"]
+        for name in courts:
+            self.assertEqual(cards[name], ["Promo", "Elite"])
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "input.csv"
+            source.write_text("card_name,quantity\nApprentice Wizard,3\nApurrentice Wizard,1\n"
+                              "Grandmeowster Wizard,1\n")
+            owned = s.counts(source, cards)
+        self.assertEqual(owned, {"Apprentice Wizard": 4, "Grandmaster Wizard": 1})
+        plan = s.plan(cards, owned, dict.fromkeys(courts + ["Apprentice Wizard"], 5), {})
+        self.assertEqual([r["take"] for r in plan["rows"]], [2, 2, 2, 2, 0])
+
+    def test_promo_low_requires_matching_product(self):
+        import sync_prices as p
+        cards = {"Mock Court": ["Promo", "Elite"]}
+        products = [dict(name="Mock Court", groupId=23514, categoryId=77, productId=1,
+                         extendedData=[dict(name="Rarity", value="Promo")])]
+        quotes = [dict(productId=1, subTypeName="Normal", lowPrice=2.75)]
+        result = p.extract(cards, {23514: (products, quotes)}, [], "test",
+                           {23514: "Promo"}, {("Promo", "Mock Court"): 1})
+        self.assertEqual(result["low"]["Mock Court"], 275)

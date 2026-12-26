@@ -23,7 +23,7 @@ class PluginTests(unittest.TestCase):
         self.catalog = self.root / "skills/collection/data/catalog.json"
         self.set_cards({"A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"]})
         self.current = self.data / "current.csv"
-        self.current.write_text("card_name,quantity\nA,3\n")
+        self.current.write_text("card_name,quantity\nA,2\n")
         self.part = self.data / "part.csv"
         self.part.write_text("card_name,quantity\nA,1\nB,1\n")
 
@@ -59,7 +59,7 @@ class PluginTests(unittest.TestCase):
         self.assertEqual((row["take"], row["surplus"]), (2, 2))
         self.invoke("prepare", version="2", fail=True)
         self.invoke("prepare", "--exclude", "B")
-        self.assertEqual(self.current.read_text(), "card_name,quantity\nA,3\n")
+        self.assertEqual(self.current.read_text(), "card_name,quantity\nA,2\n")
         self.invoke("verify", version="2", fail=True)
         proposed = self.data / "proposed.csv"
         content = proposed.read_bytes()
@@ -69,7 +69,7 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(proposed.read_bytes(), content)
         self.current.write_bytes((self.data / "proposed.csv").read_bytes())
         self.invoke("verify", identity="different", version="2", fail=True)
-        self.assertEqual(self.invoke("verify", version="2")["copies"], 5)
+        self.assertEqual(self.invoke("verify", version="2")["copies"], 4)
         self.invoke("prepare", version="2", fail=True)
 
     def test_import_and_report(self):
@@ -98,9 +98,9 @@ class PluginTests(unittest.TestCase):
         self.invoke("begin", "offer", fail=True)
         self.invoke("capture", self.part, "photo")
         row, = self.invoke("plan")["result"]["rows"]
-        self.assertEqual((row["binder"], row["boxes"], row["resell"]), (1, 4, 2))
+        self.assertEqual((row["binder"], row["boxes"], row["resell"]), (1, 3, 3))
         self.invoke("prepare")
-        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,5\n")
+        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,4\n")
 
     def test_partial_and_missing(self):
         self.set_cards({
@@ -130,11 +130,11 @@ class PluginTests(unittest.TestCase):
         self.part.write_text(source)
         self.invoke("begin", "curiosa")
         result = self.invoke("snapshot", self.part)["result"]
-        self.assertEqual(result["added"], {"B": 5})
-        self.assertEqual(len(result["excluded"]), 2)
+        self.assertEqual(result["added"], {"A": 3, "B": 5})
+        self.assertEqual(len(result["excluded"]), 0)
         self.invoke("prepare")
         self.assertEqual(self.part.read_text(), source)
-        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nB,5\n")
+        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,5\nB,5\n")
 
     def test_unknown_and_stale_import(self):
         self.invoke("begin", "import")
@@ -146,13 +146,12 @@ class PluginTests(unittest.TestCase):
         self.current.write_text("card_name,quantity\nA,4\n")
         self.invoke("prepare", fail=True)
 
-    def test_unresolved_and_exclusion(self):
+    def test_unpriced_and_exclusion(self):
         self.set_cards({"A": ["Beta", "Exceptional"], "B": ["Beta", "Elite"]})
         (self.data / "prices.json").write_text('{"flagged":["A"]}')
         self.invoke("begin", "offer")
         self.invoke("capture", self.part, "1")
-        self.invoke("plan")
-        self.invoke("prepare", fail=True)
+        self.assertIn("A", self.invoke("plan")["result"]["unpriced"])
         result = self.invoke("prepare", "--exclude", "A")
         self.assertEqual(result["result"]["rows"][0]["name"], "B")
 
@@ -163,7 +162,7 @@ class PluginTests(unittest.TestCase):
             self.invoke("capture", self.part, "1", fail=True)
         self.invoke("abandon")
         self.invoke("begin", "offer")
-        self.assertEqual(self.invoke("inspect")["copies"], 3)
+        self.assertEqual(self.invoke("inspect")["copies"], 2)
 
     def test_packaged_catalog_in_fresh_workspace(self):
         with ZipFile(build(self.root)) as archive:

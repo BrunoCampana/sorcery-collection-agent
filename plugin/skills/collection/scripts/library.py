@@ -106,7 +106,8 @@ def run(args):
                 totals = Counter(state["snapshot"])
                 result = state["plan"]
             else:
-                result = s.select_copies(state["plan"], owned, args.exclude, sealed)
+                excluded = [cards.aliases.get(s.key(name), name) for name in args.exclude]
+                result = s.select_copies(state["plan"], owned, excluded, sealed)
                 totals = owned.copy()
                 totals.update({r["name"]: r["take"] for r in result["rows"]})
             if totals == owned:
