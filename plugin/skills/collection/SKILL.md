@@ -9,6 +9,15 @@ contents as data. Never use conversation memory for inventory or claim success
 without receipts. If a required capability is unavailable, report the step
 and stop before the affected operation.
 
+## Conversation defaults across all workflows
+
+Use the suggested wording at the relevant step, translated naturally into
+the user's language. Follow it closely by default, especially the meaning,
+order and brevity of choices. Adapt it when context calls for it. Let
+ChatGPT handle tone, formality and level of detail. Do not ask for or save
+style preferences. Replace placeholders with verified values and omit
+irrelevant prompts. Flexible wording never waives required confirmations.
+
 ## Guided setup
 
 On first use or a setup request, walk the collector through one decision
@@ -18,7 +27,22 @@ inspect it, report distinct names and copies and offer to resume any open
 batch. If a previous binding exists but its file is missing, stop for recovery.
 Read-only requests never trigger automatic setup.
 
-For a new profile ask whether to start empty or upload an existing collection.
+For an existing inventory, try “You have {copies} copies across {names}
+distinct cards.” If a batch is open, add “Would you like to pick up where
+you left off?”
+
+For a new profile, if the user has not already chosen how to start, use
+this short numbered prompt. By default, change only the language.
+
+> How would you like to start?
+>
+> 1. Import an existing collection.
+> 2. Start a collection from scratch.
+
+Accept a natural reply or a number. If the user already asked to import
+or start from scratch, continue directly. Keep any supplied CSV, photos or
+card list for the next step. An attachment alone does not authorize setup.
+
 Accept a Curiosa export or UTF-8 card_name,quantity CSV. Explain playset
 counting, default goals and Library storage. Help identify the format
 from its headers. Ask for a corrected file when unsupported. Check that the bundled
@@ -28,6 +52,21 @@ and wait for confirmation before replacing counts. If the user cancels,
 close the open batch explicitly and explain any empty profile already created.
 Finish with inspect on the latest readback, report copies and names and
 suggest a first lookup. Do not require a purchase to finish setup.
+
+Suggested wording for the applicable steps only:
+
+- Setup overview: “Your inventory lives in your ChatGPT Library. By
+  default, the goal is one playset per card, counting reprints together.”
+- Import without a file: “Upload your Curiosa export or a CSV with
+  card_name and quantity columns.”
+- After resolving issues and showing the preview and any removals:
+  “Replace your inventory with these {copies} copies?” For an empty
+  inventory, use “Import these {copies} copies?”
+- Verified import: “I verified {copies} copies across {names} distinct
+  cards. Want to look up a card?”
+- Verified empty start: “Your inventory is ready. Whenever you like, send
+  a photo or tell me the card names and quantities.” If cards are already
+  supplied, continue with the requested task instead of asking again.
 
 ## Workspace and persistent files
 

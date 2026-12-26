@@ -66,6 +66,12 @@ Reuse the host for language, photos, dictation and files. Users describe a
 task and confirm its result. A custom gallery, deck builder, scanner and
 marketplace would expand the product beyond collection management.
 
+When adding or reviewing a workflow, include short suggested wording in
+SKILL.md wherever a choice, confirmation or result benefits from consistency.
+Keep examples next to the relevant step. Use English as the source for
+translation and leave personal style to ChatGPT. Keep mandatory checks
+separate from adaptable wording.
+
 ### ADR 2 — Single plugin source tree
 
 Keep matching, validation, counts, prices and writes in standard-library
