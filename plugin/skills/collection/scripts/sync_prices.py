@@ -1,4 +1,4 @@
-"""Download daily TCGCSV snapshots separately from the offline collection CLI."""
+"""Build the plugin price cache from daily TCGCSV snapshots."""
 import json
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta

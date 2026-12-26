@@ -1,9 +1,7 @@
 """Plan and record regular Sorcery card acquisitions."""
-import argparse
 import csv
 from datetime import datetime, timedelta, timezone
 import difflib
-import fcntl
 import hashlib
 import io
 import json
@@ -88,37 +86,31 @@ def refresh_catalog(cache, records):
     print(f"Cached {len(cards)} names")
 
 
-def scan(path, cards, columns=HEADER, filters=(), *, curiosa=False, skipped=None):
+def scan(path, cards, *, curiosa=False):
+    columns = ["Card Name", "Quantity"] if curiosa else HEADER
     names = {key(n): n for n in cards}
     totals = Counter()
     excluded, unmatched = [], []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream, strict=True)
         fields = rows.fieldnames or []
-        if curiosa and fields != CURIOSA:
-            raise ValueError("Unexpected Curiosa headers. Review the export format.")
-        required = set(columns) | {field for field, value in filters}
-        if (len(set(fields)) != len(fields) or not required.issubset(fields)
-                or columns[0] == columns[1] or (columns is HEADER and fields != HEADER)):
-            raise ValueError(f"Check CSV headers: {fields}, expected {columns}")
+        expected = CURIOSA if curiosa else HEADER
+        if fields != expected:
+            raise ValueError(f"Check CSV headers: {fields}, expected {expected}")
         for row in rows:
             if None in row or None in row.values():
                 raise ValueError(f"Malformed row {rows.line_num}")
             raw = row[columns[0]].strip()
-            if key(raw) in TOKENS and skipped is None:
+            if key(raw) in TOKENS:
                 continue
             count = row[columns[1]].strip()
             if not count.isdecimal() or int(count) < 1:
                 raise ValueError(f"Invalid quantity on row {rows.line_num}")
             item = dict(row=rows.line_num, name=raw, quantity=int(count))
-            if key(raw) in TOKENS:
-                skipped["tokens"] += int(count)
-            elif curiosa and key(row["Finish"]) != "standard":
+            if curiosa and key(row["Finish"]) != "standard":
                 excluded.append(dict(item, reason="Finish", value=row["Finish"]))
             elif curiosa and key(row["Set Name"]) not in {key(s) for s in SETS}:
                 excluded.append(dict(item, reason="Set Name", value=row["Set Name"]))
-            elif any(key(row[f]) != key(v) for f, v in filters):
-                excluded.append(item)
             elif key(raw) not in names:
                 guesses = difflib.get_close_matches(key(raw), names)
                 unmatched.append(dict(item, suggestions=[names[g] for g in guesses]))
@@ -227,44 +219,27 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
-def replace_inventory(inventory, before, totals, cards):
-    if digest(inventory) != before:
-        raise ValueError("Inventory changed. Review a fresh plan.")
+def write_snapshot(inventory, totals, cards):
+    """Stage and verify a new CSV in the isolated workspace."""
+    if inventory.exists():
+        raise FileExistsError(inventory)
     if any(n not in cards or key(n) in TOKENS or type(q) is not int or q < 1
            for n, q in totals.items()):
         raise ValueError("Invalid planned inventory. Review a fresh plan.")
-    if before:
-        backup = inventory.with_name(f"collection-{before}.bak")
-        atomic(backup, inventory.read_bytes())
-        if digest(backup) != before:
-            raise ValueError("Backup mismatch")
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(HEADER)
     writer.writerows(sorted(totals.items()))
-    if digest(inventory) != before:
-        raise ValueError("Inventory changed during backup")
     atomic(inventory, output.getvalue().encode())
     if counts(inventory, cards) != totals:
         raise ValueError("Verification failed. Reconcile inventory and backup before retrying.")
 
 
-def apply(inventory, pending, excluded, cards=None, *, preview=False):
-    batch = read(pending)
-    if batch.get("mode") == "import":
-        raise ValueError("Use confirm-import")
-    if cards is not None and batch.get("mode") not in ("offer", "sealed"):
-        raise ValueError("Legacy plan. Review and replan before applying.")
-    cards = cards if cards is not None else set(batch["owned"]) | {r["name"] for r in batch["rows"]}
-    if digest(inventory) != batch["before"]:
-        raise ValueError("Inventory changed. Review a fresh plan.")
-    totals = counts(inventory, cards)
-    if totals != batch["owned"]:
-        raise ValueError("Inventory does not match plan")
+def select_copies(plan, totals, excluded, sealed):
     excluded = {key(n) for n in excluded}
-    if excluded - {key(r["name"]) for r in batch["rows"] if r["take"] != 0}:
+    if excluded - {key(r["name"]) for r in plan["rows"] if r["take"] != 0}:
         raise ValueError("Unknown exclusion")
-    rows = [r for r in batch["rows"] if key(r["name"]) not in excluded]
+    rows = [r for r in plan["rows"] if key(r["name"]) not in excluded]
     if any(r["take"] is None for r in rows):
         raise ValueError("Resolve flagged quotes or exclude unresolved cards")
     for row in rows:
@@ -273,13 +248,7 @@ def apply(inventory, pending, excluded, cards=None, *, preview=False):
                 or row["take"] > max(0, row["target"] - totals.get(row["name"], 0))):
             raise ValueError("Invalid planned quantity")
     kept = [r for r in rows if r["take"]]
-    result = report(kept, batch.get("mode") != "sealed")
-    if kept and not preview:
-        totals.update({r["name"]: r["take"] for r in kept})
-        replace_inventory(inventory, batch["before"], totals, cards)
-    if not preview:
-        pending.unlink()
-    return result
+    return report(kept, priced=not sealed)
 
 
 def completion(cards, owned, prices, edition=None, rarity=None, cost=False):
@@ -294,129 +263,3 @@ def completion(cards, owned, prices, edition=None, rarity=None, cost=False):
             group["copies"] += row["take"]
             group["rows"].append(row)
     return dict(groups=groups, **result)
-
-
-def check_source(path):
-    if path.suffix.lower() != ".csv" or not path.resolve().is_relative_to(DATA.resolve()):
-        raise ValueError("Use a CSV inside data/")
-    if path.resolve() == (DATA / "collection.csv").resolve():
-        raise ValueError("Keep the source separate from the inventory")
-
-
-def preview_import(args, cards, inventory, pending):
-    check_source(args.source)
-    filters = []
-    for rule in args.include:
-        field, sep, value = rule.partition("=")
-        if not sep:
-            raise ValueError("Expected FIELD=VALUE")
-        filters.append((field, value))
-    curiosa = getattr(args, "curiosa", False)
-    if curiosa and args.columns:
-        raise ValueError("Curiosa uses fixed name and quantity columns")
-    columns = ["Card Name", "Quantity"] if curiosa else args.columns or HEADER
-    before = digest(inventory)
-    old = counts(inventory, cards) if before else Counter()
-    skipped = Counter()
-    totals, excluded, unmatched = scan(args.source, cards, columns, filters,
-                                      curiosa=curiosa, skipped=skipped)
-    result = dict(previous=old.total(), accepted=totals.total(), names=len(totals),
-                  excluded=excluded, unmatched=unmatched, added=dict(totals-old),
-                  removed=dict(old-totals), ready=bool(totals and not unmatched))
-    result["ignored_tokens"] = skipped["tokens"]
-    result["source_copies"] = (totals.total() + skipped.total()
-                               + sum(r["quantity"] for r in excluded + unmatched))
-    if result["ready"]:
-        save(pending, dict(mode="import", before=before, totals=totals, preview=result))
-    return result
-
-
-def run(args):
-    cache = DATA / "catalog.json"
-    inventory = DATA / "collection.csv"
-    pending = DATA / "pending.json"
-    action = args.action
-    token_cache = DATA / "tokens.json"
-    if token_cache.exists():
-        TOKENS.update(read(token_cache))
-    if action == "sync":
-        return sync(cache)
-    if action == "abandon":
-        pending.unlink()
-        return {"abandoned": True}
-    if action == "pending":
-        return read(pending)
-    if action in ("plan", "init", "import") and pending.exists():
-        raise ValueError("Finish or abandon the pending batch first")
-    if action == "init":
-        with inventory.open("x", encoding="utf8") as stream:
-            stream.write("card_name,quantity\n")
-        return {"created": str(inventory)}
-    cards = {n: pair for n, pair in read(cache).items() if key(n) not in TOKENS}
-    if action == "import":
-        return preview_import(args, cards, inventory, pending)
-    if action == "confirm-import":
-        batch = read(pending)
-        if batch.get("mode") != "import":
-            raise ValueError("Expected a pending import")
-        totals = Counter(batch["totals"])
-        if totals.keys() - cards.keys():
-            raise ValueError("Catalog changed. Review import again.")
-        replace_inventory(inventory, batch["before"], totals, cards)
-        pending.unlink()
-        return {"verified_copies": totals.total()}
-    if action == "apply":
-        return apply(inventory, pending, args.exclude, cards, preview=getattr(args, "preview", False))
-    before = digest(inventory)
-    owned = counts(inventory, cards)
-    config = DATA / "prices.json"
-    prices = read(config) if config.exists() else {}
-    quotes = DATA / "quotes.json"
-    if quotes.exists():
-        prices["_cache"] = read(quotes)
-    if action == "missing":
-        return completion(cards, owned, prices, args.set, args.rarity, args.cost)
-    check_source(args.offer)
-    offer = counts(args.offer, cards)
-    result = plan(cards, owned, offer, prices, priced=not args.sealed, sealed=args.sealed)
-    if offer:
-        save(pending, dict(before=before, owned=owned,
-                           mode="sealed" if args.sealed else "offer", **result))
-    return result
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("sync", "pending", "abandon", "confirm-import"):
-        commands.add_parser(action)
-    commands.add_parser("init").add_argument("--empty", required=True, action="store_true")
-    importer = commands.add_parser("import")
-    importer.add_argument("source", type=Path)
-    importer.add_argument("--curiosa", action="store_true")
-    importer.add_argument("--columns", nargs=2, metavar=("NAME", "COUNT"))
-    importer.add_argument("--include", action="append", default=[], metavar="FIELD=VALUE")
-    batch = commands.add_parser("plan")
-    batch.add_argument("offer", type=Path)
-    batch.add_argument("--sealed", action="store_true")
-    purchase = commands.add_parser("apply")
-    purchase.add_argument("--preview", action="store_true")
-    purchase.add_argument("--exclude", action="append", default=[])
-    missing = commands.add_parser("missing")
-    missing.add_argument("--set", choices=SETS)
-    missing.add_argument("--rarity", choices=TARGET)
-    missing.add_argument("--cost", action="store_true")
-    args = parser.parse_args()
-    DATA.mkdir(exist_ok=True)
-    try:
-        with (DATA / ".lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            result = run(args)
-        if result is not None:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-    except (OSError, ValueError, KeyError, csv.Error) as error:
-        parser.error(str(error))
-
-
-if __name__ == "__main__":
-    main()

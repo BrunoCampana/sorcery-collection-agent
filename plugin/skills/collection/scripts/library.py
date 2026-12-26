@@ -1,6 +1,7 @@
 """Prepare local snapshots for versioned host Library operations."""
 import argparse
 import json
+import sys
 import uuid
 from collections import Counter
 from pathlib import Path
@@ -42,7 +43,7 @@ def run(args):
     action = args.action
     if action == "export":
         output = Path("data/sorcery-export.csv")
-        s.replace_inventory(output, None, owned, cards)
+        s.write_snapshot(output, owned, cards)
         return dict(file=str(output), names=len(owned), copies=owned.total())
     if action == "inspect":
         return dict(names=len(owned), copies=owned.total(), digest=s.digest(SOURCE))
@@ -58,7 +59,7 @@ def run(args):
     if action == "resume":
         if state.get("phase") != "prepared" or any(state[k] != v for k, v in binding.items()):
             raise ValueError("Cannot resume against a different inventory")
-        s.replace_inventory(OUTPUT, None, Counter(state["expected"]), cards)
+        s.write_snapshot(OUTPUT, Counter(state["expected"]), cards)
         return dict(transaction=state["transaction"], result=state["result"])
     if action == "verify":
         if state.get("phase") != "prepared" or state["version"] == args.version:
@@ -86,10 +87,7 @@ def run(args):
             result = capture(state, args, cards)
         elif action == "snapshot" and importing:
             native = state["mode"] == "curiosa"
-            skipped = Counter()
-            totals, excluded, errors = s.scan(args.csv, cards,
-                ["Card Name", "Quantity"] if native else s.HEADER,
-                curiosa=native, skipped=skipped)
+            totals, excluded, errors = s.scan(args.csv, cards, curiosa=native)
             result = dict(copies=totals.total(), excluded=excluded, unresolved=errors,
                           added=dict(totals-owned), removed=dict(owned-totals))
             state.update(snapshot=totals, unresolved=errors, plan=result)
@@ -107,15 +105,12 @@ def run(args):
                 totals = Counter(state["snapshot"])
                 result = state["plan"]
             else:
-                batch = Path("data/selection.json")
-                s.save(batch, dict(before=state["before"], mode=state["mode"],
-                                   owned=owned, **state["plan"]))
-                result = s.apply(SOURCE, batch, args.exclude, cards, preview=True)
+                result = s.select_copies(state["plan"], owned, args.exclude, sealed)
                 totals = owned.copy()
                 totals.update({r["name"]: r["take"] for r in result["rows"]})
             if totals == owned:
                 raise ValueError("No changes. Close with abandon.")
-            s.replace_inventory(OUTPUT, None, totals, cards)
+            s.write_snapshot(OUTPUT, totals, cards)
             state.update(expected=totals, phase="prepared", result=result)
         else:
             raise ValueError("Invalid action for this batch or missing plan")
@@ -124,6 +119,10 @@ def run(args):
 
 
 def main():
+    if sys.argv[1:] == ["sync"]:
+        s.DATA.mkdir(exist_ok=True)
+        s.sync(s.DATA / "catalog.json")
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("identity")
     parser.add_argument("version")

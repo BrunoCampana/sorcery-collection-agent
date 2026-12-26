@@ -1,12 +1,11 @@
 # Developer guide
 
 Sorcery Collection Agent handles end-to-end collecting tasks. The pilot
-ships as a skills-only ChatGPT plugin. The local CLI also works independently.
+ships as a skills-only ChatGPT plugin.
 
 ## Development and release
 
-Use Linux and Python 3.10+ with the standard library. The CLI uses POSIX
-file locking. Run from the repository root.
+Use Python 3.10+ with the standard library. Run from the repository root.
 
 ```sh
 python3 -m unittest
@@ -14,8 +13,7 @@ python3 build_plugin.py
 ```
 
 Tests run offline with synthetic inputs. Plugin tests extract a fresh ZIP
-and invoke the bundled scripts in subprocesses. For local collection commands,
-pricing configuration and recovery, see [WORKFLOW.md](WORKFLOW.md).
+and invoke the bundled scripts in subprocesses.
 
 Set the version in [plugin.json](plugin/plugin.json). The builder packages
 an explicit allowlist of the manifest, icon, skill, three scripts and MIT
@@ -31,11 +29,17 @@ The host understands photos and language, manages permissions and transfers
 files between Library and a temporary workspace. The bundled
 [Library adapter](plugin/skills/collection/scripts/library.py) consumes
 the observed ID, version and local CSV. It returns JSON receipts and
-staged output. [sorcery.py](sorcery.py) implements collection rules,
-validation, planning and the local CLI. [sync_prices.py](sync_prices.py)
+staged output. [sorcery.py](plugin/skills/collection/scripts/sorcery.py) implements collection rules,
+validation and planning. [sync_prices.py](plugin/skills/collection/scripts/sync_prices.py)
 builds offline price data from public bulk snapshots.
 
 ### Transaction lifecycle
+
+For initial setup, the host checks exact filenames before and after ordinary
+Library creation and verifies the returned ID, version and contents. This
+detects visible duplicates but cannot guarantee atomic uniqueness across
+concurrent sessions. Use a single setup session per profile. On ambiguous
+creation, retry reads only. Existing files still require version checks.
 
 1. Resolve one profile CSV and state file. Check identity and read the latest
    versions. Bind an open transaction to inventory ID, version and digest.
@@ -62,17 +66,16 @@ Reuse the host for language, photos, dictation and files. Users describe a
 task and confirm its result. A custom gallery, deck builder, scanner and
 marketplace would expand the product beyond collection management.
 
-### ADR 2 — Shared deterministic core
+### ADR 2 — Single plugin source tree
 
 Keep matching, validation, counts, prices and writes in standard-library
-Python. Package the same sources the CLI uses. This reduces deployment
-dependencies and lets tests exercise both interfaces. The model handles
+Python. The plugin/ directory mirrors the ZIP layout. The builder adds
+the repository license and preserves script paths. The model handles
 ambiguous evidence with the collector before committing changes.
 
 ### ADR 3 — One authoritative CSV per profile
 
-Library provides cross-chat persistence. A local checkout uses its own
-data/collection.csv. Transfer via explicit snapshots. Each row contains
+ChatGPT Library provides cross-chat persistence. Each row contains
 card_name and a positive integer quantity. CSV is portable and auditable,
 but loses printing, finish, condition and provenance. Curiosa imports replace
 counts after review. External account linking and automatic mirrors are deferred.
@@ -88,8 +91,7 @@ targets. Checking the contents of a sealed product requires a separate deck list
 
 The single-collector workflow favors a small state file over a database.
 Transaction IDs, expected versions, backups, full snapshots and readback
-protect against stale plans and replay. Local commands serialize with a
-file lock and replace files atomically. Temporary execution storage is disposable.
+protect against stale plans and replay. Temporary execution storage is disposable.
 
 ### ADR 6 — Separate public data from private counts
 

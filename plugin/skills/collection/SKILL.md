@@ -38,16 +38,37 @@ backups, exports and the persistence PoC. Resolve duplicates with the user.
 Read latest stable ID, version and complete contents into data/current.csv.
 If only a complete unambiguous rendered CSV is available, remove viewer
 indices and reconstruct all rows, disclosing this fallback. For first setup
-only, after explicit empty-start or import choice, check absence and create
-one header-only card_name,quantity CSV with create-if-absent, read it back
-and bind to its ID. Explain that an import will then require confirmation.
+only, after explicit empty-start or import choice, check that both the CSV
+and state are still absent. Create one header-only card_name,quantity CSV
+using the procedure below and bind to its verified ID. Explain that an
+import will then require confirmation.
 Never recreate a missing previously bound inventory.
+
+### Creating a new Library file
+
+Ordinary Library create is sufficient. Conditional creation is optional.
+Use one setup session per profile. For the initial CSV, state, cache or backup:
+
+1. Immediately before creating, search all results for the exact filename.
+   Proceed only on a successful search with zero matches. If a file appeared,
+   reload and reconcile it instead of creating another or overwriting it.
+2. Create once using the host's normal new-file operation. Record the
+   returned stable ID and version. Never use an overwrite-by-name operation.
+3. Search again. Require exactly one exact match with that ID. Read it
+   back by ID and check its version and complete contents against the intended
+   file. For the initial CSV verify the header and zero rows. For state check
+   the inventory binding and transaction ID as well.
+4. If visibility is delayed, retry only the reads. On ambiguous results,
+   duplicate names, unexpected contents or uncertain creation, stop before
+   further writes and reconcile. Never retry creation blindly or delete files.
+
+### Existing files and batch state
 
 For mutations retrieve the unique latest sorcery-PROFILE-state.json as
 data/session.json. Check identity against current.csv. Only begin may start
-without state, after verified absence. Persist session.json after each
-successful mutation using expected-version replacement or exclusive creation
-for a new state. Verify saved state by reading back the same ID and content.
+without state, after verified absence. For the first state file use the
+creation procedure above. For every subsequent state mutation use
+expected-version replacement. Verify saved state by reading back the same ID and content.
 On any conflict or uncertain result stop, retrieve both files and reconcile.
 Never overwrite newer state. Never expose other users' data or send inventory
 to public services.
@@ -55,7 +76,7 @@ to public services.
 ## Catalog and prices
 
 Use local copies of the latest Library catalog.json and tokens.json from
-the same successful refresh in data/. If absent run python3 scripts/sorcery.py
+the same successful refresh in data/. If absent run python3 scripts/library.py
 sync from the isolated directory. Cache the pair privately on setup or
 explicit refresh only. On refresh stage the last valid pair first. Use a
 single versioned JSON cache containing both objects to prevent mixed versions.
@@ -87,8 +108,8 @@ and version. Check exit status and JSON. Never invent script output.
   collector wants to know how much to pay. Explain that the quoted subtotal
   covers only recommended copies. If the agreed purchase includes extras,
   clarify quantities before treating the subtotal as the amount owed.
-  Resume existing open state
-  across chats. Only abandon an open lot on explicit instruction.
+  Resume existing open state across chats.
+  Only abandon an open lot on explicit instruction.
 - For photos count each visible title, including repeats and bottom strips
   of sites. Suggest overlapping cards with titles exposed. Ignore hidden
   cards and all tokens. Count separate images independently except retakes.

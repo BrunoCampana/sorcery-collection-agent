@@ -81,3 +81,78 @@ class PluginTests(unittest.TestCase):
         self.invoke("begin", "import", version="2")
         preview = self.invoke("snapshot", copy, version="2")["result"]
         self.assertEqual((preview["added"], preview["removed"]), ({}, {}))
+
+    def test_sealed_and_single_batch(self):
+        self.current.write_text("card_name,quantity\n")
+        self.part.write_text("card_name,quantity\nA,7\nFoot Soldier,1\nFrog,3\nFuture Token,1\n")
+        (self.data / "tokens.json").write_text('["future token"]')
+        self.invoke("begin", "sealed")
+        self.invoke("begin", "offer", fail=True)
+        self.invoke("capture", self.part, "photo")
+        row, = self.invoke("plan")["result"]["rows"]
+        self.assertEqual((row["binder"], row["boxes"], row["resell"]), (1, 4, 2))
+        self.invoke("prepare")
+        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nA,5\n")
+
+    def test_partial_and_missing(self):
+        (self.data / "catalog.json").write_text(json.dumps({
+            "A": ["Beta", "Ordinary"], "B": ["Beta", "Elite"], "C, D": ["Gothic", "Elite"]}))
+        self.part.write_text('\ufeffcard_name,quantity\na,2\n A ,2\n"C, D",1\nB,1\n')
+        (self.data / "prices.json").write_text('{"averages":{"Beta":{"Ordinary":11}}}')
+        self.invoke("begin", "offer")
+        self.invoke("capture", self.part, "1")
+        self.invoke("plan")
+        state = self.data / "session.json"
+        before = state.read_bytes()
+        result = self.invoke("missing", "--set", "Beta", "--rarity", "Ordinary")
+        self.assertEqual(result["groups"]["Beta"]["Ordinary"]["copies"], 2)
+        self.assertNotIn("subtotal_cents", result)
+        self.invoke("prepare", "--exclude", "typo", fail=True)
+        self.assertEqual(state.read_bytes(), before)
+        selected = self.invoke("prepare", "--exclude", "b", "--exclude", "C, D")
+        self.assertEqual(selected["result"]["total_cents"], 22)
+
+    def test_curiosa(self):
+        source = ("\ufeffCard Name,Card Slug,Quantity,Set Name,Printed At,Product,Finish,Notes\n"
+                  "B,b,3,Beta,,Booster,Standard,\n"
+                  "b,b,2,Gothic,,PreconstructedDeck,Standard,\n"
+                  "A,a,4,Beta,,Booster,Foil,\n"
+                  "A,a,1,Promo,,DraftKit,Standard,\n"
+                  "Foot Soldier,t,2,Beta,,Booster,Standard,\n")
+        self.part.write_text(source)
+        self.invoke("begin", "curiosa")
+        result = self.invoke("snapshot", self.part)["result"]
+        self.assertEqual(result["added"], {"B": 5})
+        self.assertEqual(len(result["excluded"]), 2)
+        self.invoke("prepare")
+        self.assertEqual(self.part.read_text(), source)
+        self.assertEqual((self.data / "proposed.csv").read_text(), "card_name,quantity\nB,5\n")
+
+    def test_unknown_and_stale_import(self):
+        self.invoke("begin", "import")
+        self.part.write_text("card_name,quantity\nUnknown,1\n")
+        self.assertTrue(self.invoke("snapshot", self.part)["result"]["unresolved"])
+        self.invoke("prepare", fail=True)
+        self.part.write_text("card_name,quantity\nA,1\n")
+        self.invoke("snapshot", self.part)
+        self.current.write_text("card_name,quantity\nA,4\n")
+        self.invoke("prepare", fail=True)
+
+    def test_unresolved_and_exclusion(self):
+        (self.data / "catalog.json").write_text('{"A":["Beta","Exceptional"],"B":["Beta","Elite"]}')
+        (self.data / "prices.json").write_text('{"flagged":["A"]}')
+        self.invoke("begin", "offer")
+        self.invoke("capture", self.part, "1")
+        self.invoke("plan")
+        self.invoke("prepare", fail=True)
+        result = self.invoke("prepare", "--exclude", "A")
+        self.assertEqual(result["result"]["rows"][0]["name"], "B")
+
+    def test_abandon_and_bad_rows(self):
+        self.invoke("begin", "sealed")
+        for line in ["B,0", "B,-1", "B,1,2", "B,1.5"]:
+            self.part.write_text("card_name,quantity\n" + line)
+            self.invoke("capture", self.part, "1", fail=True)
+        self.invoke("abandon")
+        self.invoke("begin", "offer")
+        self.assertEqual(self.invoke("inspect")["copies"], 3)
