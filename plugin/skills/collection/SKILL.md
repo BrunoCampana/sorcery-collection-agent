@@ -102,11 +102,15 @@ export yet.” Otherwise run export in a fresh workspace.
 ### Check holdings and missing cards
 
 - Use inspect for totals or lookup data/query.csv for owned counts
-  (quantity 1 per requested name).
-- Run missing with applicable --set and --rarity filters. Only on request
-  apply Pricing and add --cost. Summarize locally, separating first copies
-  from additional copies toward targets. Group reprints under one preferred
-  set. Reports measure playset goals independently of sealed product contents.
+  (quantity 1 per requested name). Try “You own {copies} copies of {name}.”
+- Run missing with applicable --set and --rarity filters and apply saved
+  targets. Summarize locally and separate first copies from additional copies
+  toward targets. Group reprints under one preferred set. Reports measure
+  playset goals independently of sealed product contents. Try “You're missing
+  {copies} copies in {set}, including {first_copies} first copies.”
+- Only on request apply Pricing and add --cost. Report the estimate, price
+  metric and source date. If any price is missing, say “The quoted copies
+  total {subtotal}. There are {unpriced_copies} copies without a price.”
 
 ### Catalog cards and sort pulls
 

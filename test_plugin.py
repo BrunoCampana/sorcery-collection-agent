@@ -122,6 +122,23 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(selected["result"]["total_cents"], 22)
         self.assertNotIn(b"total_cents", state.read_bytes())
 
+    def test_missing_uses_same_personal_targets_with_and_without_cost(self):
+        (self.data / "preferences.json").write_text(
+            '{"targets":{"A":5,"B":0}}')
+        (self.data / "pricing-session.json").write_text('{"manual":{"A":11}}')
+
+        def quantities(report):
+            return {row["name"]: row["take"]
+                    for edition in report["groups"].values()
+                    for rarity in edition.values() for row in rarity["rows"]}
+
+        counts = self.invoke("missing", "--set", "Beta")
+        priced = self.invoke("missing", "--set", "Beta", "--cost")
+        self.assertEqual(quantities(counts), {"A": 3})
+        self.assertEqual(quantities(priced), quantities(counts))
+        self.assertNotIn("subtotal_cents", counts)
+        self.assertEqual(priced["total_cents"], 33)
+
     def test_session_price_override_isolated_from_preferences(self):
         prefs = self.data / "preferences.json"
         prefs.write_text('{"priceField":"marketPrice"}')

@@ -102,7 +102,8 @@ def run(args):
     if action == "lookup":
         return {name: owned[name] for name in s.counts(args.csv, cards)}
     if action == "missing":
-        return s.completion(cards, owned, load_prices(catalog) if args.cost else {}, args.set, args.rarity, args.cost)
+        settings = load_prices(catalog) if args.cost else s.pricing(priced=False)
+        return s.completion(cards, owned, settings, args.set, args.rarity, args.cost)
 
     state = s.read(STATE) if STATE.exists() else {}
     binding = dict(identity=args.identity, version=args.version, before=s.digest(SOURCE))

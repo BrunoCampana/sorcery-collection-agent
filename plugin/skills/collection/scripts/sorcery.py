@@ -205,14 +205,17 @@ def price_field(preferences, session):
     return field
 
 
-def pricing():
+def pricing(*, priced=True):
     def optional(name):
         path = DATA / name
         return read(path) if path.exists() else {}
 
     preferences = optional("preferences.json")
+    targets = preferences.get("targets", {})
+    if not priced:
+        return dict(targets=targets)
     session = optional("pricing-session.json")
-    return dict(targets=preferences.get("targets", {}),
+    return dict(targets=targets,
                 priceField=price_field(preferences, session),
                 manual=session.get("manual", {}))
 
